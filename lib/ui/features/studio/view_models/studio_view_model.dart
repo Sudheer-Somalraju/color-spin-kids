@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/artwork_repository.dart';
@@ -5,9 +10,10 @@ import '../../../../domain/models/brush_stroke.dart';
 import '../../../../domain/models/color_palette.dart';
 import '../../../../domain/models/coloring_object.dart';
 import '../../../../domain/models/painting_tool.dart';
+import '../../../../domain/models/user_sketch.dart';
+import '../../../../domain/utils/sketch_flood_fill_engine.dart';
 
-/// Holds the in-memory artwork state for a single coloring object so kids
-/// don't lose their drawing when switching between objects!
+/// Holds the in-memory artwork state for a single vector coloring object.
 class _ObjectCanvasState {
   _ObjectCanvasState({
     required this.regionColors,
@@ -22,7 +28,34 @@ class _ObjectCanvasState {
   final List<CanvasSnapshot> redoStack;
 }
 
-/// ViewModel managing the entire kids' painting studio state.
+class _SketchSnapshot {
+  const _SketchSnapshot({
+    required this.fillPixels,
+    required this.strokes,
+  });
+
+  final Uint32List fillPixels;
+  final List<BrushStroke> strokes;
+}
+
+/// Holds the in-memory flood-fill & brush state for a user-uploaded sketch.
+class _SketchCanvasState {
+  _SketchCanvasState({
+    required this.engine,
+    required this.fillImage,
+    required this.lineImage,
+  });
+
+  final SketchFloodFillEngine engine;
+  ui.Image fillImage;
+  ui.Image lineImage;
+  final List<BrushStroke> strokes = [];
+  final List<_SketchSnapshot> undoStack = [];
+  final List<_SketchSnapshot> redoStack = [];
+  bool hasEdits = false;
+}
+
+/// ViewModel managing the kids' painting studio for both vector objects and uploaded sketches.
 class StudioViewModel extends ChangeNotifier {
   StudioViewModel({required ArtworkRepository artworkRepository})
       : _artworkRepository = artworkRepository,
@@ -32,29 +65,39 @@ class StudioViewModel extends ChangeNotifier {
     _ensureObjectState(_currentObject.id);
   }
 
+  static const int _sketchWorkingSize = 512;
+
   final ArtworkRepository _artworkRepository;
   final Map<String, _ObjectCanvasState> _statesByObjectId = {};
+  final Map<String, _SketchCanvasState> _sketchStatesById = {};
 
   final List<ColorPalette> _palettes;
   int _selectedPaletteIndex = 0;
 
   ColoringObject _currentObject;
+  UserSketch? _activeSketch;
+  bool _isLoadingSketch = false;
+
   Color _selectedColor = const Color(0xFFFF3B30);
   PaintingTool _activeTool = PaintingTool.bucket;
   BrushSize _brushSize = BrushSize.medium;
   bool _stayInLines = true;
   double _zoomScale = 1.0;
 
-  /// Active stroke currently being drawn by the child's finger.
   BrushStroke? _activeStroke;
 
-  /// Latest tap ripple feedback (canvas point + color + tick counter).
   Offset? _lastFillPoint;
   Color? _lastFillColor;
   int _fillRippleTick = 0;
 
   List<ColoringObject> get coloringObjects => _artworkRepository.coloringObjects;
   ColoringObject get currentObject => _currentObject;
+  UserSketch? get activeSketch => _activeSketch;
+  bool get isSketchMode => _activeSketch != null;
+  bool get isLoadingSketch => _isLoadingSketch;
+
+  String get activeTitle => _activeSketch?.title ?? _currentObject.title;
+  String get activeCanvasKeyId => _activeSketch?.id ?? _currentObject.id;
 
   List<ColorPalette> get palettes => List.unmodifiable(_palettes);
   int get selectedPaletteIndex => _selectedPaletteIndex;
@@ -71,20 +114,49 @@ class StudioViewModel extends ChangeNotifier {
   Color? get lastFillColor => _lastFillColor;
   int get fillRippleTick => _fillRippleTick;
 
-  _ObjectCanvasState get _currentState => _ensureObjectState(_currentObject.id);
+  _ObjectCanvasState get _currentObjectState => _ensureObjectState(_currentObject.id);
+
+  _SketchCanvasState? get _currentSketchState =>
+      _activeSketch == null ? null : _sketchStatesById[_activeSketch!.id];
+
+  ui.Image? get sketchFillImage => _currentSketchState?.fillImage;
+  ui.Image? get sketchLineImage => _currentSketchState?.lineImage;
+  SketchLineStrength get sketchLineStrength =>
+      _currentSketchState?.engine.strength ?? SketchLineStrength.normal;
 
   Map<String, Color> get regionColors =>
-      Map.unmodifiable(_currentState.regionColors);
+      Map.unmodifiable(_currentObjectState.regionColors);
 
-  List<BrushStroke> get strokes => List.unmodifiable(_currentState.strokes);
+  List<BrushStroke> get strokes {
+    if (isSketchMode) {
+      return List.unmodifiable(_currentSketchState?.strokes ?? const []);
+    }
+    return List.unmodifiable(_currentObjectState.strokes);
+  }
 
-  bool get canUndo => _currentState.undoStack.isNotEmpty;
-  bool get canRedo => _currentState.redoStack.isNotEmpty;
+  bool get canUndo {
+    if (isSketchMode) {
+      return _currentSketchState?.undoStack.isNotEmpty ?? false;
+    }
+    return _currentObjectState.undoStack.isNotEmpty;
+  }
 
-  bool get hasAnyEdits =>
-      _currentState.regionColors.isNotEmpty || _currentState.strokes.isNotEmpty;
+  bool get canRedo {
+    if (isSketchMode) {
+      return _currentSketchState?.redoStack.isNotEmpty ?? false;
+    }
+    return _currentObjectState.redoStack.isNotEmpty;
+  }
 
-  /// Returns saved region colors for any object (used for live picker previews).
+  bool get hasAnyEdits {
+    if (isSketchMode) {
+      final s = _currentSketchState;
+      return s != null && (s.hasEdits || s.strokes.isNotEmpty);
+    }
+    return _currentObjectState.regionColors.isNotEmpty ||
+        _currentObjectState.strokes.isNotEmpty;
+  }
+
   Map<String, Color> savedColorsFor(String objectId) {
     final s = _statesByObjectId[objectId];
     if (s == null) return const {};
@@ -110,12 +182,120 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   void selectObject(ColoringObject object) {
-    if (_currentObject.id == object.id) return;
+    _activeSketch = null;
+    _isLoadingSketch = false;
     _currentObject = object;
     _activeStroke = null;
     _zoomScale = 1.0;
     _ensureObjectState(object.id);
     notifyListeners();
+  }
+
+  /// Opens a user-uploaded sketch file and prepares its flood-fill & line layers.
+  Future<void> openSketch(UserSketch sketch) async {
+    _activeSketch = sketch;
+    _activeStroke = null;
+    _zoomScale = 1.0;
+
+    if (_sketchStatesById.containsKey(sketch.id)) {
+      _isLoadingSketch = false;
+      notifyListeners();
+      return;
+    }
+
+    _isLoadingSketch = true;
+    notifyListeners();
+
+    try {
+      final file = File(sketch.path);
+      final bytes = await file.readAsBytes();
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: _sketchWorkingSize,
+        targetHeight: _sketchWorkingSize,
+      );
+      final frame = await codec.getNextFrame();
+      final decoded = frame.image;
+      final byteData = await decoded.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final w = decoded.width;
+      final h = decoded.height;
+      decoded.dispose();
+
+      if (byteData == null) {
+        _isLoadingSketch = false;
+        notifyListeners();
+        return;
+      }
+
+      final engine = SketchFloodFillEngine(
+        width: w,
+        height: h,
+        sourceRgba: byteData.buffer.asUint8List(),
+      );
+      final fillImage = await _rgbaToUiImage(engine.fillRgbaBytes, w, h);
+      final lineImage = await _rgbaToUiImage(engine.lineOverlayRgba, w, h);
+
+      _sketchStatesById[sketch.id] = _SketchCanvasState(
+        engine: engine,
+        fillImage: fillImage,
+        lineImage: lineImage,
+      );
+    } finally {
+      _isLoadingSketch = false;
+      notifyListeners();
+    }
+  }
+
+  /// Loads an in-memory sketch RGBA buffer directly (useful for testing).
+  Future<void> openSketchFromRgba({
+    required UserSketch sketch,
+    required int width,
+    required int height,
+    required Uint8List rgbaBytes,
+  }) async {
+    _activeSketch = sketch;
+    _activeStroke = null;
+    _zoomScale = 1.0;
+
+    final engine = SketchFloodFillEngine(
+      width: width,
+      height: height,
+      sourceRgba: rgbaBytes,
+    );
+    final fillImage = await _rgbaToUiImage(engine.fillRgbaBytes, width, height);
+    final lineImage = await _rgbaToUiImage(engine.lineOverlayRgba, width, height);
+    _sketchStatesById[sketch.id] = _SketchCanvasState(
+      engine: engine,
+      fillImage: fillImage,
+      lineImage: lineImage,
+    );
+    notifyListeners();
+  }
+
+  /// Adjusts sketch outline contrast live (Pencil / Normal / Bold).
+  Future<void> setSketchLineStrength(SketchLineStrength strength) async {
+    final s = _currentSketchState;
+    if (s == null || s.engine.strength == strength) return;
+    s.engine.rebuildLineMask(strength);
+    final nextLine = await _rgbaToUiImage(
+      s.engine.lineOverlayRgba,
+      s.engine.width,
+      s.engine.height,
+    );
+    s.lineImage = nextLine;
+    notifyListeners();
+  }
+
+  static Future<ui.Image> _rgbaToUiImage(Uint8List rgba, int w, int h) {
+    final completer = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      rgba,
+      w,
+      h,
+      ui.PixelFormat.rgba8888,
+      completer.complete,
+    );
+    return completer.future;
   }
 
   void selectPalette(int index) {
@@ -126,14 +306,12 @@ class StudioViewModel extends ChangeNotifier {
 
   void selectColor(Color color) {
     _selectedColor = color;
-    // If child picked a color while using Eraser or Pan, helpfully return to painting!
     if (_activeTool == PaintingTool.eraser || _activeTool == PaintingTool.pan) {
       _activeTool = PaintingTool.bucket;
     }
     notifyListeners();
   }
 
-  /// Adds a freshly mixed spinner color to the "My Mixes" palette and selects it.
   void applyMixedColor(Color color) {
     final mixesIdx = _palettes.indexWhere((p) => p.id == 'mixes');
     if (mixesIdx != -1) {
@@ -176,8 +354,8 @@ class StudioViewModel extends ChangeNotifier {
     }
   }
 
-  void _pushUndoSnapshot() {
-    final state = _currentState;
+  void _pushVectorUndoSnapshot() {
+    final state = _currentObjectState;
     state.undoStack.add(
       CanvasSnapshot(
         regionColors: Map<String, Color>.from(state.regionColors),
@@ -190,6 +368,19 @@ class StudioViewModel extends ChangeNotifier {
     state.redoStack.clear();
   }
 
+  void _pushSketchUndoSnapshot(_SketchCanvasState s) {
+    s.undoStack.add(
+      _SketchSnapshot(
+        fillPixels: s.engine.captureFillSnapshot(),
+        strokes: List<BrushStroke>.from(s.strokes),
+      ),
+    );
+    if (s.undoStack.length > 18) {
+      s.undoStack.removeAt(0);
+    }
+    s.redoStack.clear();
+  }
+
   /// Handles a tap in normalized 1000x1000 coordinates for Bucket or Eraser.
   void handleCanvasTap(Offset canvasPoint) {
     if (canvasPoint.dx < 0 ||
@@ -199,22 +390,26 @@ class StudioViewModel extends ChangeNotifier {
       return;
     }
 
+    if (isSketchMode) {
+      _handleSketchTap(canvasPoint);
+      return;
+    }
+
     final hit = _currentObject.hitTest(canvasPoint);
     if (hit == null) return;
 
-    final state = _currentState;
+    final state = _currentObjectState;
 
     if (_activeTool == PaintingTool.bucket) {
       final currentColor = state.regionColors[hit.id] ?? hit.defaultColor;
       if (currentColor.toARGB32() == _selectedColor.toARGB32()) {
-        // Still show gentle visual feedback
         _lastFillPoint = canvasPoint;
         _lastFillColor = _selectedColor;
         _fillRippleTick++;
         notifyListeners();
         return;
       }
-      _pushUndoSnapshot();
+      _pushVectorUndoSnapshot();
       state.regionColors[hit.id] = _selectedColor;
       _lastFillPoint = canvasPoint;
       _lastFillColor = _selectedColor;
@@ -222,7 +417,7 @@ class StudioViewModel extends ChangeNotifier {
       notifyListeners();
     } else if (_activeTool == PaintingTool.eraser) {
       if (state.regionColors.containsKey(hit.id)) {
-        _pushUndoSnapshot();
+        _pushVectorUndoSnapshot();
         state.regionColors.remove(hit.id);
         _lastFillPoint = canvasPoint;
         _lastFillColor = const Color(0xFFFFFFFF);
@@ -232,13 +427,51 @@ class StudioViewModel extends ChangeNotifier {
     }
   }
 
-  /// Starts a freehand brush or eraser stroke in normalized 1000x1000 space.
+  Future<void> _handleSketchTap(Offset canvasPoint) async {
+    final s = _currentSketchState;
+    if (s == null) return;
+    if (_activeTool != PaintingTool.bucket && _activeTool != PaintingTool.eraser) {
+      return;
+    }
+
+    final fillColor = _activeTool == PaintingTool.eraser
+        ? const Color(0xFFFFFFFF)
+        : _selectedColor;
+
+    final (px, py) = s.engine.canvasToPixel(canvasPoint, kColoringCanvasSize);
+    final before = s.engine.captureFillSnapshot();
+    final changed = s.engine.floodFill(px, py, fillColor);
+    if (!changed) return;
+
+    s.undoStack.add(
+      _SketchSnapshot(
+        fillPixels: before,
+        strokes: List<BrushStroke>.from(s.strokes),
+      ),
+    );
+    if (s.undoStack.length > 18) {
+      s.undoStack.removeAt(0);
+    }
+    s.redoStack.clear();
+    s.hasEdits = true;
+
+    s.fillImage = await _rgbaToUiImage(
+      s.engine.fillRgbaBytes,
+      s.engine.width,
+      s.engine.height,
+    );
+    _lastFillPoint = canvasPoint;
+    _lastFillColor = fillColor;
+    _fillRippleTick++;
+    notifyListeners();
+  }
+
   void startStroke(Offset canvasPoint) {
     if (_activeTool != PaintingTool.brush && _activeTool != PaintingTool.eraser) {
       return;
     }
     String? clipId;
-    if (_stayInLines && _activeTool == PaintingTool.brush) {
+    if (!isSketchMode && _stayInLines && _activeTool == PaintingTool.brush) {
       final hit = _currentObject.hitTest(canvasPoint);
       clipId = hit?.id;
     }
@@ -272,21 +505,53 @@ class StudioViewModel extends ChangeNotifier {
     if (finished == null) return;
     _activeStroke = null;
 
-    final state = _currentState;
-    _pushUndoSnapshot();
+    if (isSketchMode) {
+      final s = _currentSketchState;
+      if (s == null) return;
+      _pushSketchUndoSnapshot(s);
+      s.strokes.add(finished);
+      s.hasEdits = true;
+      notifyListeners();
+      return;
+    }
+
+    final state = _currentObjectState;
+    _pushVectorUndoSnapshot();
     state.strokes.add(finished);
     notifyListeners();
   }
 
-  /// Cancels an active stroke (e.g. if a second finger lands for pinch-zoom).
   void cancelActiveStroke() {
     if (_activeStroke == null) return;
     _activeStroke = null;
     notifyListeners();
   }
 
-  void undo() {
-    final state = _currentState;
+  Future<void> undo() async {
+    if (isSketchMode) {
+      final s = _currentSketchState;
+      if (s == null || s.undoStack.isEmpty) return;
+      s.redoStack.add(
+        _SketchSnapshot(
+          fillPixels: s.engine.captureFillSnapshot(),
+          strokes: List<BrushStroke>.from(s.strokes),
+        ),
+      );
+      final prev = s.undoStack.removeLast();
+      s.engine.restoreFillSnapshot(prev.fillPixels);
+      s.strokes
+        ..clear()
+        ..addAll(prev.strokes);
+      s.fillImage = await _rgbaToUiImage(
+        s.engine.fillRgbaBytes,
+        s.engine.width,
+        s.engine.height,
+      );
+      notifyListeners();
+      return;
+    }
+
+    final state = _currentObjectState;
     if (state.undoStack.isEmpty) return;
 
     state.redoStack.add(
@@ -305,8 +570,31 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void redo() {
-    final state = _currentState;
+  Future<void> redo() async {
+    if (isSketchMode) {
+      final s = _currentSketchState;
+      if (s == null || s.redoStack.isEmpty) return;
+      s.undoStack.add(
+        _SketchSnapshot(
+          fillPixels: s.engine.captureFillSnapshot(),
+          strokes: List<BrushStroke>.from(s.strokes),
+        ),
+      );
+      final next = s.redoStack.removeLast();
+      s.engine.restoreFillSnapshot(next.fillPixels);
+      s.strokes
+        ..clear()
+        ..addAll(next.strokes);
+      s.fillImage = await _rgbaToUiImage(
+        s.engine.fillRgbaBytes,
+        s.engine.width,
+        s.engine.height,
+      );
+      notifyListeners();
+      return;
+    }
+
+    final state = _currentObjectState;
     if (state.redoStack.isEmpty) return;
 
     final next = state.redoStack.removeLast();
@@ -325,10 +613,27 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearCurrentObject() {
-    final state = _currentState;
+  Future<void> clearCurrentObject() async {
+    if (isSketchMode) {
+      final s = _currentSketchState;
+      if (s == null) return;
+      _pushSketchUndoSnapshot(s);
+      s.engine.clearFills();
+      s.strokes.clear();
+      s.hasEdits = false;
+      _activeStroke = null;
+      s.fillImage = await _rgbaToUiImage(
+        s.engine.fillRgbaBytes,
+        s.engine.width,
+        s.engine.height,
+      );
+      notifyListeners();
+      return;
+    }
+
+    final state = _currentObjectState;
     if (state.regionColors.isEmpty && state.strokes.isEmpty) return;
-    _pushUndoSnapshot();
+    _pushVectorUndoSnapshot();
     state.regionColors.clear();
     state.strokes.clear();
     _activeStroke = null;

@@ -104,7 +104,7 @@ class _StudioScreenState extends State<StudioScreen> {
 
       final savedPath = await widget.galleryRepository.saveArtwork(
         pngBytes: byteData.buffer.asUint8List(),
-        objectTitle: widget.viewModel.currentObject.title,
+        objectTitle: widget.viewModel.activeTitle,
       );
 
       if (!mounted) return;
@@ -158,8 +158,6 @@ class _StudioScreenState extends State<StudioScreen> {
     return ListenableBuilder(
       listenable: widget.viewModel,
       builder: (context, _) {
-        final obj = widget.viewModel.currentObject;
-
         return Scaffold(
           appBar: AppBar(
             leading: IconButton(
@@ -185,7 +183,7 @@ class _StudioScreenState extends State<StudioScreen> {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    obj.title,
+                    widget.viewModel.activeTitle,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),

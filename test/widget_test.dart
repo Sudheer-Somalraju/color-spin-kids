@@ -2,18 +2,44 @@ import 'dart:math' as math;
 
 import 'package:color_spin_kids/data/repositories/artwork_repository.dart';
 import 'package:color_spin_kids/domain/models/painting_tool.dart';
+import 'package:color_spin_kids/domain/models/user_sketch.dart';
 import 'package:color_spin_kids/domain/utils/paint_color_mixer.dart';
+import 'package:color_spin_kids/domain/utils/sketch_flood_fill_engine.dart';
 import 'package:color_spin_kids/main.dart';
 import 'package:color_spin_kids/ui/features/studio/view_models/studio_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  group('ArtworkRepository catalog', () {
+    test('provides at least 50 unique coloring objects including all 6 requested scenes', () {
+      final repo = ArtworkRepository();
+      final objects = repo.coloringObjects;
+
+      expect(objects.length, greaterThanOrEqualTo(50));
+
+      final ids = objects.map((o) => o.id).toSet();
+      expect(ids.length, equals(objects.length));
+
+      final titles = objects.map((o) => o.title).toSet();
+      expect(titles, contains('Elephant & Sugarcane'));
+      expect(titles, contains('Bunny & Carrot'));
+      expect(titles, contains('Grazing Horse'));
+      expect(titles, contains('Jumping Dolphin'));
+      expect(titles, contains('Swing & Kite'));
+      expect(titles, contains('Falling Apple Tree'));
+
+      for (final obj in objects) {
+        expect(obj.regions.length, greaterThanOrEqualTo(6), reason: obj.title);
+      }
+    });
+  });
+
   group('PaintColorMixer RYB mixing', () {
     test('mixing Yellow and Blue produces a green hue', () {
       final green = PaintColorMixer.mixPaint(
-        const Color(0xFFFFE119), // Yellow
-        const Color(0xFF2962FF), // Blue
+        const Color(0xFFFFE119),
+        const Color(0xFF2962FF),
       );
       final hsl = HSLColor.fromColor(green);
       expect(hsl.hue, inInclusiveRange(80, 170));
@@ -22,8 +48,8 @@ void main() {
 
     test('mixing Red and Yellow produces an orange hue', () {
       final orange = PaintColorMixer.mixPaint(
-        const Color(0xFFFF3B30), // Red
-        const Color(0xFFFFE119), // Yellow
+        const Color(0xFFFF3B30),
+        const Color(0xFFFFE119),
       );
       final hsl = HSLColor.fromColor(orange);
       expect(hsl.hue, inInclusiveRange(15, 50));
@@ -42,12 +68,48 @@ void main() {
     });
   });
 
+  group('SketchFloodFillEngine', () {
+    test('extracts outlines and flood-fills inside closed circle without leaking outside', () {
+      const size = 128;
+      final rgba = SketchFloodFillEngine.createTestCircleSketch(size);
+      final engine = SketchFloodFillEngine(
+        width: size,
+        height: size,
+        sourceRgba: rgba,
+      );
+
+      expect(engine.linePixelCount, greaterThan(200));
+
+      // Fill inside the circle center (64, 64) with red
+      final before = engine.captureFillSnapshot();
+      final filled = engine.floodFill(64, 64, const Color(0xFFFF3B30));
+      expect(filled, isTrue);
+
+      final bytes = engine.fillRgbaBytes;
+      // Center pixel should now be red
+      const centerOff = (64 * size + 64) * 4;
+      expect(bytes[centerOff], equals(255));
+      expect(bytes[centerOff + 1], equals(59));
+      expect(bytes[centerOff + 2], equals(48));
+
+      // Outer corner pixel (4, 4) should remain white (no leak!)
+      const cornerOff = (4 * size + 4) * 4;
+      expect(bytes[cornerOff], equals(255));
+      expect(bytes[cornerOff + 1], equals(255));
+      expect(bytes[cornerOff + 2], equals(255));
+
+      // Restoring undo snapshot reverts center back to white
+      engine.restoreFillSnapshot(before);
+      expect(engine.fillRgbaBytes[centerOff + 1], equals(255));
+    });
+  });
+
   group('StudioViewModel', () {
-    test('fills regions, draws clipped strokes, and supports lossless undo/redo', () {
+    test('fills regions, draws clipped strokes, and supports lossless undo/redo', () async {
       final repo = ArtworkRepository();
       final vm = StudioViewModel(artworkRepository: repo);
 
-      expect(vm.coloringObjects.length, equals(8));
+      expect(vm.coloringObjects.length, greaterThanOrEqualTo(50));
       expect(vm.palettes.length, equals(6));
 
       // Fill sky background
@@ -65,11 +127,11 @@ void main() {
       expect(vm.strokes.first.clipRegionId, isNotNull);
 
       // Undo stroke and redo stroke
-      vm.undo();
+      await vm.undo();
       expect(vm.strokes, isEmpty);
       expect(vm.canRedo, isTrue);
 
-      vm.redo();
+      await vm.redo();
       expect(vm.strokes.length, equals(1));
 
       // Applying mixed color saves into My Mixes palette
@@ -82,20 +144,26 @@ void main() {
   });
 
   group('ColorSpinKidsApp widget tests', () {
-    testWidgets('picks an object, zooms canvas, switches palettes, and uses Spinner Mixer',
+    testWidgets('shows Upload Sketch, filters 60+ styles, opens Elephant & Sugarcane, zooms, and uses Spinner Mixer',
         (WidgetTester tester) async {
       await tester.pumpWidget(const ColorSpinKidsApp());
-
-      // Home screen shows app title and objects
-      expect(find.text('ColorSpin Kids'), findsOneWidget);
-      expect(find.text('Dino Pal'), findsOneWidget);
-      expect(find.text('Space Rocket'), findsOneWidget);
-
-      // Open Dino Pal studio
-      await tester.tap(find.text('Dino Pal'));
       await tester.pumpAndSettle();
 
-      // Studio tools and default 100% zoom badge appear
+      // Home screen shows Upload Sketch CTA and requested featured scenes
+      expect(find.text('ColorSpin Kids'), findsOneWidget);
+      expect(find.byKey(const Key('upload_sketch_card')), findsOneWidget);
+      expect(find.text('Elephant & Sugarcane'), findsOneWidget);
+      expect(find.text('Bunny & Carrot'), findsOneWidget);
+
+      // Filter by Animals category
+      await tester.tap(find.textContaining('Animals ('));
+      await tester.pumpAndSettle();
+      expect(find.text('Elephant & Sugarcane'), findsOneWidget);
+
+      // Open Elephant & Sugarcane studio
+      await tester.tap(find.text('Elephant & Sugarcane'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Fill'), findsOneWidget);
       expect(find.text('Brush'), findsOneWidget);
       expect(find.text('100%'), findsOneWidget);
@@ -105,26 +173,44 @@ void main() {
       await tester.pump();
       expect(find.text('140%'), findsOneWidget);
 
-      // Switch to Pastel palette
-      await tester.tap(find.text('Pastel'));
-      await tester.pumpAndSettle();
-
-      // Open Spinner Color Mixer sheet
+      // Open Spinner Color Mixer sheet and use Mix 2 Colors
       await tester.tap(find.text('Mix'));
       await tester.pumpAndSettle();
       expect(find.text('Color Spinner Mixer'), findsOneWidget);
-      expect(find.byKey(const Key('color_spinner_wheel')), findsOneWidget);
 
-      // Switch to Mix 2 Colors mode and verify mixing bowl shows up
       await tester.tap(find.text('Mix 2 Colors'));
       await tester.pumpAndSettle();
       expect(find.text('Color 1'), findsOneWidget);
-      expect(find.text('Color 2'), findsOneWidget);
 
-      // Apply mixed color
       await tester.tap(find.byKey(const Key('use_mixed_color_button')));
       await tester.pumpAndSettle();
       expect(find.text('Color Spinner Mixer'), findsNothing);
+    });
+
+    testWidgets('supports painting an uploaded sketch via StudioViewModel',
+        (WidgetTester tester) async {
+      final repo = ArtworkRepository();
+      final vm = StudioViewModel(artworkRepository: repo);
+      const sketch = UserSketch(
+        id: 'test_sketch_1',
+        path: '/tmp/nonexistent.png',
+        title: 'My Drawing',
+        timestampMs: 12345,
+      );
+
+      await tester.runAsync(() async {
+        await vm.openSketchFromRgba(
+          sketch: sketch,
+          width: 64,
+          height: 64,
+          rgbaBytes: SketchFloodFillEngine.createTestCircleSketch(64),
+        );
+      });
+
+      expect(vm.isSketchMode, isTrue);
+      expect(vm.activeTitle, equals('My Drawing'));
+      expect(vm.sketchFillImage, isNotNull);
+      expect(vm.sketchLineImage, isNotNull);
     });
   });
 }

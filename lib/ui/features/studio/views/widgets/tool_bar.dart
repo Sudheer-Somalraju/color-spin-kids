@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../domain/models/painting_tool.dart';
+import '../../../../../domain/models/user_sketch.dart';
 import '../../view_models/studio_view_model.dart';
 
-/// Chunky, kid-friendly toolbar for painting tools, brush sizes, and undo/redo.
+/// Chunky, kid-friendly toolbar for painting tools, brush sizes, sketch lines, and undo/redo.
 class StudioToolBar extends StatelessWidget {
   const StudioToolBar({
     super.key,
@@ -20,11 +21,11 @@ class StudioToolBar extends StatelessWidget {
         final tool = viewModel.activeTool;
         final showBrushOptions =
             tool == PaintingTool.brush || tool == PaintingTool.eraser;
+        final showSketchLineBar = viewModel.isSketchMode && !showBrushOptions;
 
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Main tool strip
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -77,7 +78,7 @@ class StudioToolBar extends StatelessWidget {
               ),
             ),
 
-            // Brush size + Stay-in-Lines sub-strip when Brush or Eraser is active
+            // Brush size + Inside-Lines sub-strip
             AnimatedSize(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
@@ -120,7 +121,8 @@ class StudioToolBar extends StatelessWidget {
                               ),
                               const SizedBox(width: 6),
                             ],
-                            if (tool == PaintingTool.brush) ...[
+                            if (tool == PaintingTool.brush &&
+                                !viewModel.isSketchMode) ...[
                               const SizedBox(width: 6),
                               GestureDetector(
                                 onTap: viewModel.toggleStayInLines,
@@ -174,7 +176,80 @@ class StudioToolBar extends StatelessWidget {
                         ),
                       ),
                     )
-                  : const SizedBox.shrink(),
+                  : showSketchLineBar
+                      ? Padding(
+                          padding:
+                              const EdgeInsets.only(top: 8, left: 12, right: 12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: const Color(0xFFEBE4D4),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.contrast_rounded,
+                                  size: 16,
+                                  color: Color(0xFF56596D),
+                                ),
+                                const SizedBox(width: 6),
+                                const Text(
+                                  'Sketch Lines:',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF56596D),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                for (final preset
+                                    in SketchLineStrength.values) ...[
+                                  GestureDetector(
+                                    onTap: () =>
+                                        viewModel.setSketchLineStrength(preset),
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 160),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: viewModel.sketchLineStrength ==
+                                                preset
+                                            ? const Color(0xFF2E86FF)
+                                            : const Color(0xFFF3F1EA),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        preset.label,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: viewModel.sketchLineStrength ==
+                                                  preset
+                                              ? Colors.white
+                                              : const Color(0xFF3E4155),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                ],
+                              ],
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
             ),
           ],
         );

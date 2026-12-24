@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../domain/models/brush_stroke.dart';
@@ -34,25 +36,23 @@ class ColoringArtworkPainter extends CustomPainter {
     canvas.translate(dx, dy);
     canvas.scale(scale, scale);
 
-    // Clip cleanly to the 1000x1000 artwork square
-    canvas.clipRect(const Rect.fromLTWH(0, 0, kColoringCanvasSize, kColoringCanvasSize));
+    canvas.clipRect(
+      const Rect.fromLTWH(0, 0, kColoringCanvasSize, kColoringCanvasSize),
+    );
 
-    // 1. Paint filled regions back-to-front
     final fillPaint = Paint()..style = PaintingStyle.fill;
     for (final region in object.regions) {
       fillPaint.color = regionColors[region.id] ?? region.defaultColor;
       canvas.drawPath(region.path, fillPaint);
     }
 
-    // 2. Paint freehand strokes (clipped to region when Stay-in-Lines was used)
     for (final stroke in strokes) {
-      _drawStroke(canvas, stroke);
+      _drawStroke(canvas, stroke, object);
     }
     if (activeStroke != null) {
-      _drawStroke(canvas, activeStroke!);
+      _drawStroke(canvas, activeStroke!, object);
     }
 
-    // 3. Paint crisp storybook outlines on top so lines always stay sharp
     final outlinePaint = Paint()
       ..style = PaintingStyle.stroke
       ..color = const Color(0xFF232533)
@@ -66,7 +66,6 @@ class ColoringArtworkPainter extends CustomPainter {
       }
     }
 
-    // 4. Paint expressive detail lines (eyes, smiles, sparkles, cone grid)
     for (final detail in object.detailLines) {
       final p = Paint()
         ..color = detail.color
@@ -75,51 +74,6 @@ class ColoringArtworkPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
       canvas.drawPath(detail.path, p);
-    }
-
-    canvas.restore();
-  }
-
-  void _drawStroke(Canvas canvas, BrushStroke stroke) {
-    if (stroke.points.isEmpty) return;
-
-    canvas.save();
-    if (stroke.clipRegionId != null) {
-      final region = object.regionById(stroke.clipRegionId!);
-      if (region != null) {
-        canvas.clipPath(region.path);
-      }
-    }
-
-    final paint = Paint()
-      ..color = stroke.color
-      ..strokeWidth = stroke.strokeWidth
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    if (stroke.points.length == 1) {
-      canvas.drawCircle(
-        stroke.points.first,
-        stroke.strokeWidth / 2,
-        paint..style = PaintingStyle.fill,
-      );
-    } else {
-      final path = Path()..moveTo(stroke.points.first.dx, stroke.points.first.dy);
-      for (var i = 1; i < stroke.points.length - 1; i++) {
-        final mid = Offset(
-          (stroke.points[i].dx + stroke.points[i + 1].dx) / 2,
-          (stroke.points[i].dy + stroke.points[i + 1].dy) / 2,
-        );
-        path.quadraticBezierTo(
-          stroke.points[i].dx,
-          stroke.points[i].dy,
-          mid.dx,
-          mid.dy,
-        );
-      }
-      path.lineTo(stroke.points.last.dx, stroke.points.last.dy);
-      canvas.drawPath(path, paint);
     }
 
     canvas.restore();
@@ -135,12 +89,123 @@ class ColoringArtworkPainter extends CustomPainter {
   }
 }
 
-/// Interactive zoomable and pannable kids' coloring canvas.
-///
-/// Supports:
-/// - 1-finger tap-to-fill (Bucket) or smooth freehand painting (Brush/Eraser)
-/// - 2-finger pinch-to-zoom (1x to 5x) and two-finger pan at any time
-/// - Explicit kid-friendly Zoom +, Zoom -, and Reset View controls
+/// Painter for user-uploaded sketches: renders flood-fill layer -> brush strokes -> crisp ink outlines on top!
+class SketchArtworkPainter extends CustomPainter {
+  const SketchArtworkPainter({
+    required this.fillImage,
+    required this.lineImage,
+    required this.strokes,
+    this.activeStroke,
+  });
+
+  final ui.Image fillImage;
+  final ui.Image lineImage;
+  final List<BrushStroke> strokes;
+  final BrushStroke? activeStroke;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final destRect = Rect.fromLTWH(0, 0, size.width, size.height);
+    final fillSrc = Rect.fromLTWH(
+      0,
+      0,
+      fillImage.width.toDouble(),
+      fillImage.height.toDouble(),
+    );
+    final lineSrc = Rect.fromLTWH(
+      0,
+      0,
+      lineImage.width.toDouble(),
+      lineImage.height.toDouble(),
+    );
+
+    // 1. Flood-filled paper layer
+    canvas.drawImageRect(
+      fillImage,
+      fillSrc,
+      destRect,
+      Paint()..filterQuality = FilterQuality.low,
+    );
+
+    // 2. Smooth freehand brush & eraser strokes in 1000x1000 normalized space
+    final scale = math.min(size.width, size.height) / kColoringCanvasSize;
+    canvas.save();
+    canvas.scale(scale, scale);
+    canvas.clipRect(
+      const Rect.fromLTWH(0, 0, kColoringCanvasSize, kColoringCanvasSize),
+    );
+    for (final stroke in strokes) {
+      _drawStroke(canvas, stroke, null);
+    }
+    if (activeStroke != null) {
+      _drawStroke(canvas, activeStroke!, null);
+    }
+    canvas.restore();
+
+    // 3. Crisp extracted dark sketch outlines always stay cleanly on top!
+    canvas.drawImageRect(
+      lineImage,
+      lineSrc,
+      destRect,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant SketchArtworkPainter oldDelegate) {
+    return oldDelegate.fillImage != fillImage ||
+        oldDelegate.lineImage != lineImage ||
+        oldDelegate.strokes != strokes ||
+        oldDelegate.activeStroke != activeStroke;
+  }
+}
+
+void _drawStroke(Canvas canvas, BrushStroke stroke, ColoringObject? object) {
+  if (stroke.points.isEmpty) return;
+
+  canvas.save();
+  if (stroke.clipRegionId != null && object != null) {
+    final region = object.regionById(stroke.clipRegionId!);
+    if (region != null) {
+      canvas.clipPath(region.path);
+    }
+  }
+
+  final paint = Paint()
+    ..color = stroke.color
+    ..strokeWidth = stroke.strokeWidth
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..style = PaintingStyle.stroke;
+
+  if (stroke.points.length == 1) {
+    canvas.drawCircle(
+      stroke.points.first,
+      stroke.strokeWidth / 2,
+      paint..style = PaintingStyle.fill,
+    );
+  } else {
+    final path = Path()..moveTo(stroke.points.first.dx, stroke.points.first.dy);
+    for (var i = 1; i < stroke.points.length - 1; i++) {
+      final mid = Offset(
+        (stroke.points[i].dx + stroke.points[i + 1].dx) / 2,
+        (stroke.points[i].dy + stroke.points[i + 1].dy) / 2,
+      );
+      path.quadraticBezierTo(
+        stroke.points[i].dx,
+        stroke.points[i].dy,
+        mid.dx,
+        mid.dy,
+      );
+    }
+    path.lineTo(stroke.points.last.dx, stroke.points.last.dy);
+    canvas.drawPath(path, paint);
+  }
+
+  canvas.restore();
+}
+
+/// Interactive zoomable and pannable kids' coloring canvas for both vector objects & uploaded sketches.
 class ColoringCanvas extends StatefulWidget {
   const ColoringCanvas({
     super.key,
@@ -165,7 +230,7 @@ class _ColoringCanvasState extends State<ColoringCanvas>
   Offset _gestureStartFocal = Offset.zero;
   bool _isPinchOrPan = false;
 
-  String _lastObjectId = '';
+  String _lastCanvasKeyId = '';
   int _lastRippleTick = 0;
 
   late final AnimationController _rippleController;
@@ -173,7 +238,7 @@ class _ColoringCanvasState extends State<ColoringCanvas>
   @override
   void initState() {
     super.initState();
-    _lastObjectId = widget.viewModel.currentObject.id;
+    _lastCanvasKeyId = widget.viewModel.activeCanvasKeyId;
     _rippleController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 380),
@@ -189,8 +254,8 @@ class _ColoringCanvasState extends State<ColoringCanvas>
   }
 
   void _onViewModelChanged() {
-    if (widget.viewModel.currentObject.id != _lastObjectId) {
-      _lastObjectId = widget.viewModel.currentObject.id;
+    if (widget.viewModel.activeCanvasKeyId != _lastCanvasKeyId) {
+      _lastCanvasKeyId = widget.viewModel.activeCanvasKeyId;
       setState(() {
         _scale = 1.0;
         _offset = Offset.zero;
@@ -202,7 +267,12 @@ class _ColoringCanvasState extends State<ColoringCanvas>
     }
   }
 
-  Offset _clampOffset(Offset rawOffset, double scale, Size viewportSize, double boardSide) {
+  Offset _clampOffset(
+    Offset rawOffset,
+    double scale,
+    Size viewportSize,
+    double boardSide,
+  ) {
     if (scale <= 1.01) return Offset.zero;
     final scaledBoard = boardSide * scale;
     final maxDx = math.max(0.0, (scaledBoard - viewportSize.width) / 2 + 48.0);
@@ -250,6 +320,33 @@ class _ColoringCanvasState extends State<ColoringCanvas>
     return ListenableBuilder(
       listenable: widget.viewModel,
       builder: (context, _) {
+        if (widget.viewModel.isLoadingSketch) {
+          return Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3EFE6),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: const Color(0xFFE7DFCF), width: 2.5),
+            ),
+            child: const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text(
+                    'Preparing your sketch...',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF232533),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
         return LayoutBuilder(
           builder: (context, constraints) {
             final viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
@@ -258,9 +355,13 @@ class _ColoringCanvasState extends State<ColoringCanvas>
               math.min(viewportSize.width, viewportSize.height) - 16.0,
             );
 
+            final fillImg = widget.viewModel.sketchFillImage;
+            final lineImg = widget.viewModel.sketchLineImage;
+            final renderSketch =
+                widget.viewModel.isSketchMode && fillImg != null && lineImg != null;
+
             return Stack(
               children: [
-                // Interactive gesture viewport
                 Positioned.fill(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(28),
@@ -328,7 +429,6 @@ class _ColoringCanvasState extends State<ColoringCanvas>
                               viewportSize.width / 2,
                               viewportSize.height / 2,
                             );
-                            // Keep focal content anchored beneath the fingers
                             final focalRelative =
                                 _gestureStartFocal - center - _gestureStartOffset;
                             final scaleRatio = nextScale / _gestureStartScale;
@@ -387,19 +487,28 @@ class _ColoringCanvasState extends State<ColoringCanvas>
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    // RepaintBoundary exports the crisp un-zoomed artwork!
                                     RepaintBoundary(
                                       key: widget.exportBoundaryKey,
                                       child: CustomPaint(
-                                        painter: ColoringArtworkPainter(
-                                          object: widget.viewModel.currentObject,
-                                          regionColors: widget.viewModel.regionColors,
-                                          strokes: widget.viewModel.strokes,
-                                          activeStroke: widget.viewModel.activeStroke,
-                                        ),
+                                        painter: renderSketch
+                                            ? SketchArtworkPainter(
+                                                fillImage: fillImg,
+                                                lineImage: lineImg,
+                                                strokes: widget.viewModel.strokes,
+                                                activeStroke:
+                                                    widget.viewModel.activeStroke,
+                                              )
+                                            : ColoringArtworkPainter(
+                                                object:
+                                                    widget.viewModel.currentObject,
+                                                regionColors:
+                                                    widget.viewModel.regionColors,
+                                                strokes: widget.viewModel.strokes,
+                                                activeStroke:
+                                                    widget.viewModel.activeStroke,
+                                              ),
                                       ),
                                     ),
-                                    // Cheerful animated paint splash ripple on tap
                                     if (widget.viewModel.lastFillPoint != null)
                                       IgnorePointer(
                                         child: AnimatedBuilder(
@@ -431,7 +540,7 @@ class _ColoringCanvasState extends State<ColoringCanvas>
                   ),
                 ),
 
-                // Kid-friendly floating Zoom Controls (top-right inside canvas frame)
+                // Floating Zoom Controls (top-right inside canvas frame)
                 Positioned(
                   top: 12,
                   right: 12,
@@ -503,7 +612,6 @@ class _ColoringCanvasState extends State<ColoringCanvas>
                   ),
                 ),
 
-                // Helpful tiny pill badge when Pan mode is active
                 if (widget.viewModel.activeTool == PaintingTool.pan)
                   Positioned(
                     top: 12,
@@ -516,13 +624,6 @@ class _ColoringCanvasState extends State<ColoringCanvas>
                       decoration: BoxDecoration(
                         color: const Color(0xFF2E86FF),
                         borderRadius: BorderRadius.circular(18),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x222E86FF),
-                            blurRadius: 8,
-                            offset: Offset(0, 3),
-                          ),
-                        ],
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -611,7 +712,6 @@ class _SplashRipplePainter extends CustomPainter {
       ..strokeWidth = 4.5 * (1.0 - progress * 0.5);
     canvas.drawCircle(center, radius, ringPaint);
 
-    // Little sparkle dots flying out
     final dotPaint = Paint()..color = color.withValues(alpha: opacity);
     for (var i = 0; i < 6; i++) {
       final angle = i * (math.pi / 3) + progress * 0.4;

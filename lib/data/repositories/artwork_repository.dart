@@ -1,10 +1,15 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
+import '../artworks/animal_artworks.dart';
+import '../artworks/featured_scenes.dart';
+import '../artworks/kids_play_artworks.dart';
+import '../artworks/nature_vehicles_artworks.dart';
+import '../artworks/treats_patterns_artworks.dart';
 import '../../domain/models/color_palette.dart';
 import '../../domain/models/coloring_object.dart';
 
-/// Provides curated kid-friendly color palettes and handcrafted coloring objects.
+/// Provides curated kid-friendly color palettes and 60 handcrafted coloring objects.
 class ArtworkRepository {
   ArtworkRepository() {
     _objects = _buildColoringObjects();
@@ -13,6 +18,19 @@ class ArtworkRepository {
   late final List<ColoringObject> _objects;
 
   List<ColoringObject> get coloringObjects => List.unmodifiable(_objects);
+
+  /// Ordered browsing categories for the home screen filter bar.
+  static const List<String> categories = [
+    'All',
+    'Animals',
+    'Kids & Play',
+    'Nature',
+    'Vehicles',
+    'Space & Magic',
+    'Treats',
+    'Patterns',
+    'My Sketches',
+  ];
 
   List<ColorPalette> defaultPalettes() {
     return const [
@@ -237,19 +255,24 @@ class ArtworkRepository {
   }
 
   // ---------------------------------------------------------------------------
-  // 8 Handcrafted Kids Coloring Objects
+  // 60 Handcrafted Kids Coloring Objects & Styles
   // ---------------------------------------------------------------------------
 
   List<ColoringObject> _buildColoringObjects() {
     return [
+      ...buildFeaturedScenes(),
       _buildDinoObject(),
+      _buildPuppyObject(),
       _buildRocketObject(),
       _buildButterflyObject(),
       _buildCastleObject(),
-      _buildPuppyObject(),
       _buildSailboatObject(),
       _buildIceCreamObject(),
       _buildFlowerLadybugObject(),
+      ...buildAnimalArtworks(),
+      ...buildKidsPlayArtworks(),
+      ...buildNatureAndVehicleArtworks(),
+      ...buildTreatsAndPatternsArtworks(),
     ];
   }
 
@@ -444,7 +467,7 @@ class ArtworkRepository {
     return ColoringObject(
       id: 'rocket',
       title: 'Space Rocket',
-      category: 'Space',
+      category: 'Space & Magic',
       cardColor: const Color(0xFFE9ECFF),
       regions: [
         ColoringRegion(id: 'bg', label: 'Space', path: bg, drawOutline: false),
@@ -685,7 +708,7 @@ class ArtworkRepository {
     return ColoringObject(
       id: 'castle',
       title: 'Magic Castle',
-      category: 'Fantasy',
+      category: 'Space & Magic',
       cardColor: const Color(0xFFF3EBFF),
       regions: [
         ColoringRegion(id: 'bg', label: 'Sky', path: bg, drawOutline: false),
