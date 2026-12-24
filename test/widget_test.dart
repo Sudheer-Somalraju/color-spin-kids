@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:color_spin_kids/data/repositories/artwork_repository.dart';
+import 'package:color_spin_kids/data/services/sound_effects_service.dart';
 import 'package:color_spin_kids/domain/models/painting_tool.dart';
 import 'package:color_spin_kids/domain/models/user_sketch.dart';
 import 'package:color_spin_kids/domain/utils/paint_color_mixer.dart';
@@ -9,6 +10,16 @@ import 'package:color_spin_kids/main.dart';
 import 'package:color_spin_kids/ui/features/studio/view_models/studio_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _SpySoundEffectsService extends SoundEffectsService {
+  int fushPlayCount = 0;
+
+  @override
+  Future<void> playFushSound() async {
+    if (isMuted) return;
+    fushPlayCount++;
+  }
+}
 
 void main() {
   group('ArtworkRepository catalog', () {
@@ -211,6 +222,42 @@ void main() {
       expect(vm.activeTitle, equals('My Drawing'));
       expect(vm.sketchFillImage, isNotNull);
       expect(vm.sketchLineImage, isNotNull);
+    });
+
+    test('plays fush sound on choosing a color and filling, and respects mute toggle', () {
+      final repo = ArtworkRepository();
+      final spySound = _SpySoundEffectsService();
+      final vm = StudioViewModel(
+        artworkRepository: repo,
+        soundEffects: spySound,
+      );
+
+      expect(spySound.fushPlayCount, equals(0));
+
+      // Choosing a color plays fush sound
+      vm.selectColor(const Color(0xFF2E86FF));
+      expect(spySound.fushPlayCount, equals(1));
+
+      // Filling a region plays the same fush sound
+      vm.handleCanvasTap(const Offset(50, 50));
+      expect(spySound.fushPlayCount, equals(2));
+
+      // Choosing a mixed color from the Spinner Mixer plays fush sound
+      vm.applyMixedColor(const Color(0xFF42D6A4));
+      expect(spySound.fushPlayCount, equals(3));
+
+      // Muting silences sound until unmuted
+      vm.toggleSoundMuted();
+      expect(vm.isSoundMuted, isTrue);
+      vm.selectColor(const Color(0xFFFFD60A));
+      vm.handleCanvasTap(const Offset(50, 50));
+      expect(spySound.fushPlayCount, equals(3));
+
+      // Unmuting restores fush sound
+      vm.toggleSoundMuted();
+      expect(vm.isSoundMuted, isFalse);
+      vm.handleCanvasTap(const Offset(50, 50));
+      expect(spySound.fushPlayCount, equals(4));
     });
   });
 }

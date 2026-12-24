@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/gallery_repository.dart';
 import '../view_models/studio_view_model.dart';
 import 'widgets/coloring_canvas.dart';
+import 'widgets/paint_splash_overlay.dart';
 import 'widgets/palette_dock.dart';
 import 'widgets/spinner_color_mixer_sheet.dart';
 import 'widgets/tool_bar.dart';
@@ -34,9 +35,19 @@ class _StudioScreenState extends State<StudioScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => SpinnerColorMixerSheet(
+      builder: (sheetContext) => SpinnerColorMixerSheet(
         initialColor: widget.viewModel.selectedColor,
-        onColorPicked: widget.viewModel.applyMixedColor,
+        onColorPicked: (pickedColor) {
+          widget.viewModel.applyMixedColor(pickedColor);
+          if (!mounted) return;
+          final size = MediaQuery.sizeOf(context);
+          showColorSplashOverlay(
+            context,
+            globalCenter: Offset(size.width * 0.32, size.height - 64),
+            color: pickedColor,
+            maxRadius: 68.0,
+          );
+        },
       ),
     );
   }
@@ -190,6 +201,18 @@ class _StudioScreenState extends State<StudioScreen> {
               ],
             ),
             actions: [
+              IconButton(
+                onPressed: widget.viewModel.toggleSoundMuted,
+                icon: Icon(
+                  widget.viewModel.isSoundMuted
+                      ? Icons.volume_off_rounded
+                      : Icons.volume_up_rounded,
+                  size: 24,
+                ),
+                tooltip: widget.viewModel.isSoundMuted
+                    ? 'Turn Sound On'
+                    : 'Mute Sound',
+              ),
               IconButton(
                 onPressed:
                     widget.viewModel.hasAnyEdits ? _confirmClearCanvas : null,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../domain/utils/paint_color_mixer.dart';
 import '../../view_models/studio_view_model.dart';
+import 'paint_splash_overlay.dart';
 
 /// Multi-palette color dock with chunky swatches and a rainbow Spinner Mixer button.
 class PaletteDock extends StatelessWidget {
@@ -118,7 +119,15 @@ class PaletteDock extends StatelessWidget {
                           return _ColorSwatchButton(
                             color: color,
                             isSelected: isSelected,
-                            onTap: () => viewModel.selectColor(color),
+                            onSelectedWithCenter: (globalCenter) {
+                              showColorSplashOverlay(
+                                context,
+                                globalCenter: globalCenter,
+                                color: color,
+                                maxRadius: 56.0,
+                              );
+                              viewModel.selectColor(color);
+                            },
                           );
                         },
                       ),
@@ -214,7 +223,6 @@ class _MiniWheelPainter extends CustomPainter {
 
     canvas.drawCircle(center, radius, wheelPaint);
 
-    // White ring + current color dot in middle
     canvas.drawCircle(center, radius * 0.45, Paint()..color = Colors.white);
     canvas.drawCircle(center, radius * 0.32, Paint()..color = centerColor);
   }
@@ -228,12 +236,12 @@ class _ColorSwatchButton extends StatelessWidget {
   const _ColorSwatchButton({
     required this.color,
     required this.isSelected,
-    required this.onTap,
+    required this.onSelectedWithCenter,
   });
 
   final Color color;
   final bool isSelected;
-  final VoidCallback onTap;
+  final ValueChanged<Offset> onSelectedWithCenter;
 
   @override
   Widget build(BuildContext context) {
@@ -242,7 +250,17 @@ class _ColorSwatchButton extends StatelessWidget {
         color.computeLuminance() > 0.62 ? const Color(0xFF232533) : Colors.white;
 
     return GestureDetector(
-      onTap: onTap,
+      onTap: () {
+        final renderObj = context.findRenderObject();
+        if (renderObj is RenderBox) {
+          final globalCenter = renderObj.localToGlobal(
+            renderObj.size.center(Offset.zero),
+          );
+          onSelectedWithCenter(globalCenter);
+        } else {
+          onSelectedWithCenter(Offset.zero);
+        }
+      },
       child: Center(
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),

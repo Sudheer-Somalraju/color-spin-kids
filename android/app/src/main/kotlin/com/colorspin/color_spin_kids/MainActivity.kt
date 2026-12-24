@@ -23,11 +23,26 @@ import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.colorspin/gallery"
+    private val soundChannelName = "com.colorspin/sound"
     private val pickSketchRequestCode = 4401
     private var pendingSketchResult: MethodChannel.Result? = null
+    private var fushSoundPlayer: FushSoundPlayer? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        fushSoundPlayer = FushSoundPlayer(this)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, soundChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "playFush" -> {
+                        fushSoundPlayer?.playFush()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
@@ -103,6 +118,12 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        fushSoundPlayer?.release()
+        fushSoundPlayer = null
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")

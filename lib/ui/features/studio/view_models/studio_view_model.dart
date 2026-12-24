@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/artwork_repository.dart';
+import '../../../../data/services/sound_effects_service.dart';
 import '../../../../domain/models/brush_stroke.dart';
 import '../../../../domain/models/color_palette.dart';
 import '../../../../domain/models/coloring_object.dart';
@@ -57,8 +58,11 @@ class _SketchCanvasState {
 
 /// ViewModel managing the kids' painting studio for both vector objects and uploaded sketches.
 class StudioViewModel extends ChangeNotifier {
-  StudioViewModel({required ArtworkRepository artworkRepository})
-      : _artworkRepository = artworkRepository,
+  StudioViewModel({
+    required ArtworkRepository artworkRepository,
+    SoundEffectsService? soundEffects,
+  })  : _artworkRepository = artworkRepository,
+        _soundEffects = soundEffects ?? SoundEffectsService(),
         _palettes = List<ColorPalette>.from(artworkRepository.defaultPalettes()),
         _currentObject = artworkRepository.coloringObjects.first {
     _selectedColor = _palettes.first.colors.first;
@@ -68,6 +72,7 @@ class StudioViewModel extends ChangeNotifier {
   static const int _sketchWorkingSize = 512;
 
   final ArtworkRepository _artworkRepository;
+  final SoundEffectsService _soundEffects;
   final Map<String, _ObjectCanvasState> _statesByObjectId = {};
   final Map<String, _SketchCanvasState> _sketchStatesById = {};
 
@@ -89,6 +94,13 @@ class StudioViewModel extends ChangeNotifier {
   Offset? _lastFillPoint;
   Color? _lastFillColor;
   int _fillRippleTick = 0;
+
+  bool get isSoundMuted => _soundEffects.isMuted;
+
+  void toggleSoundMuted() {
+    _soundEffects.toggleMuted();
+    notifyListeners();
+  }
 
   List<ColoringObject> get coloringObjects => _artworkRepository.coloringObjects;
   ColoringObject get currentObject => _currentObject;
@@ -309,6 +321,7 @@ class StudioViewModel extends ChangeNotifier {
     if (_activeTool == PaintingTool.eraser || _activeTool == PaintingTool.pan) {
       _activeTool = PaintingTool.bucket;
     }
+    _soundEffects.playFushSound();
     notifyListeners();
   }
 
@@ -406,6 +419,7 @@ class StudioViewModel extends ChangeNotifier {
         _lastFillPoint = canvasPoint;
         _lastFillColor = _selectedColor;
         _fillRippleTick++;
+        _soundEffects.playFushSound();
         notifyListeners();
         return;
       }
@@ -414,6 +428,7 @@ class StudioViewModel extends ChangeNotifier {
       _lastFillPoint = canvasPoint;
       _lastFillColor = _selectedColor;
       _fillRippleTick++;
+      _soundEffects.playFushSound();
       notifyListeners();
     } else if (_activeTool == PaintingTool.eraser) {
       if (state.regionColors.containsKey(hit.id)) {
@@ -463,6 +478,9 @@ class StudioViewModel extends ChangeNotifier {
     _lastFillPoint = canvasPoint;
     _lastFillColor = fillColor;
     _fillRippleTick++;
+    if (_activeTool == PaintingTool.bucket) {
+      _soundEffects.playFushSound();
+    }
     notifyListeners();
   }
 

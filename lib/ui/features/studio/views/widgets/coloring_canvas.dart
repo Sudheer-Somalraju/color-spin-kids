@@ -7,6 +7,7 @@ import '../../../../../domain/models/brush_stroke.dart';
 import '../../../../../domain/models/coloring_object.dart';
 import '../../../../../domain/models/painting_tool.dart';
 import '../../view_models/studio_view_model.dart';
+import 'paint_splash_overlay.dart';
 
 /// Shared vector painter used by both the main zoomable canvas and picker cards.
 class ColoringArtworkPainter extends CustomPainter {
@@ -518,12 +519,13 @@ class _ColoringCanvasState extends State<ColoringCanvas>
                                               return const SizedBox.shrink();
                                             }
                                             return CustomPaint(
-                                              painter: _SplashRipplePainter(
+                                              painter: _CanvasFillSplashPainter(
                                                 canvasPoint:
                                                     widget.viewModel.lastFillPoint!,
                                                 color: widget.viewModel.lastFillColor ??
                                                     widget.viewModel.selectedColor,
                                                 progress: _rippleController.value,
+                                                seed: widget.viewModel.fillRippleTick,
                                               ),
                                             );
                                           },
@@ -688,46 +690,35 @@ class _ZoomMiniButton extends StatelessWidget {
   }
 }
 
-class _SplashRipplePainter extends CustomPainter {
-  const _SplashRipplePainter({
+class _CanvasFillSplashPainter extends CustomPainter {
+  const _CanvasFillSplashPainter({
     required this.canvasPoint,
     required this.color,
     required this.progress,
+    required this.seed,
   });
 
   final Offset canvasPoint;
   final Color color;
   final double progress;
+  final int seed;
 
   @override
   void paint(Canvas canvas, Size size) {
     final scale = math.min(size.width, size.height) / kColoringCanvasSize;
     final center = Offset(canvasPoint.dx * scale, canvasPoint.dy * scale);
-    final radius = 10 + Curves.easeOut.transform(progress) * 44;
-    final opacity = (1.0 - progress).clamp(0.0, 1.0);
-
-    final ringPaint = Paint()
-      ..color = color.withValues(alpha: opacity * 0.75)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.5 * (1.0 - progress * 0.5);
-    canvas.drawCircle(center, radius, ringPaint);
-
-    final dotPaint = Paint()..color = color.withValues(alpha: opacity);
-    for (var i = 0; i < 6; i++) {
-      final angle = i * (math.pi / 3) + progress * 0.4;
-      final dist = radius * 1.15;
-      canvas.drawCircle(
-        Offset(
-          center.dx + math.cos(angle) * dist,
-          center.dy + math.sin(angle) * dist,
-        ),
-        3.5 * (1.0 - progress * 0.6),
-        dotPaint,
-      );
-    }
+    PaintSplashPainter(
+      center: center,
+      color: color,
+      progress: progress,
+      maxRadius: 58.0,
+      seed: seed,
+    ).paint(canvas, size);
   }
 
   @override
-  bool shouldRepaint(covariant _SplashRipplePainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.canvasPoint != canvasPoint;
+  bool shouldRepaint(covariant _CanvasFillSplashPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.canvasPoint != canvasPoint ||
+      oldDelegate.seed != seed;
 }
