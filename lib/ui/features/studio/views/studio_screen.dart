@@ -252,13 +252,12 @@ class _StudioScreenState extends State<StudioScreen> {
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth > 680;
                 if (isWide) {
-                  // Tablet / landscape adaptive side-by-side studio
+                  // Laptop / desktop / wide tablet layout with vertical paint board
                   return Row(
                     children: [
                       Expanded(
-                        flex: 3,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 4, 8, 14),
+                          padding: const EdgeInsets.fromLTRB(14, 4, 10, 14),
                           child: ColoringCanvas(
                             viewModel: widget.viewModel,
                             exportBoundaryKey: _exportBoundaryKey,
@@ -266,24 +265,32 @@ class _StudioScreenState extends State<StudioScreen> {
                         ),
                       ),
                       SizedBox(
-                        width: 310,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            StudioToolBar(viewModel: widget.viewModel),
-                            const SizedBox(height: 12),
-                            PaletteDock(
-                              viewModel: widget.viewModel,
-                              onOpenSpinnerMixer: _openSpinnerMixer,
-                            ),
-                          ],
+                        width: 336,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 4, 14, 14),
+                          child: Column(
+                            children: [
+                              StudioToolBar(
+                                viewModel: widget.viewModel,
+                                wrapLayout: true,
+                              ),
+                              const SizedBox(height: 12),
+                              Expanded(
+                                child: PaletteDock(
+                                  viewModel: widget.viewModel,
+                                  onOpenSpinnerMixer: _openSpinnerMixer,
+                                  verticalLayout: true,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   );
                 }
 
-                // Portrait mobile phone layout
+                // Portrait mobile phone layout (compact horizontal bottom dock)
                 return Column(
                   children: [
                     StudioToolBar(viewModel: widget.viewModel),

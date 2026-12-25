@@ -9,9 +9,11 @@ class StudioToolBar extends StatelessWidget {
   const StudioToolBar({
     super.key,
     required this.viewModel,
+    this.wrapLayout = false,
   });
 
   final StudioViewModel viewModel;
+  final bool wrapLayout;
 
   @override
   Widget build(BuildContext context) {
@@ -23,60 +25,70 @@ class StudioToolBar extends StatelessWidget {
             tool == PaintingTool.brush || tool == PaintingTool.eraser;
         final showSketchLineBar = viewModel.isSketchMode && !showBrushOptions;
 
+        final toolButtons = <Widget>[
+          _ToolPill(
+            icon: Icons.format_color_fill_rounded,
+            label: 'Fill',
+            activeColor: const Color(0xFFFF5A5F),
+            isSelected: tool == PaintingTool.bucket,
+            onTap: () => viewModel.selectTool(PaintingTool.bucket),
+          ),
+          _ToolPill(
+            icon: Icons.brush_rounded,
+            label: 'Brush',
+            activeColor: const Color(0xFF8E24AA),
+            isSelected: tool == PaintingTool.brush,
+            onTap: () => viewModel.selectTool(PaintingTool.brush),
+          ),
+          _ToolPill(
+            icon: Icons.auto_fix_normal_rounded,
+            label: 'Eraser',
+            activeColor: const Color(0xFFFF8C00),
+            isSelected: tool == PaintingTool.eraser,
+            onTap: () => viewModel.selectTool(PaintingTool.eraser),
+          ),
+          _ToolPill(
+            icon: Icons.pan_tool_rounded,
+            label: 'Move',
+            activeColor: const Color(0xFF2E86FF),
+            isSelected: tool == PaintingTool.pan,
+            onTap: () => viewModel.selectTool(PaintingTool.pan),
+          ),
+          _IconActionButton(
+            icon: Icons.undo_rounded,
+            tooltip: 'Undo',
+            onTap: viewModel.canUndo ? viewModel.undo : null,
+          ),
+          _IconActionButton(
+            icon: Icons.redo_rounded,
+            tooltip: 'Redo',
+            onTap: viewModel.canRedo ? viewModel.redo : null,
+          ),
+        ];
+
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  _ToolPill(
-                    icon: Icons.format_color_fill_rounded,
-                    label: 'Fill',
-                    activeColor: const Color(0xFFFF5A5F),
-                    isSelected: tool == PaintingTool.bucket,
-                    onTap: () => viewModel.selectTool(PaintingTool.bucket),
-                  ),
-                  const SizedBox(width: 8),
-                  _ToolPill(
-                    icon: Icons.brush_rounded,
-                    label: 'Brush',
-                    activeColor: const Color(0xFF8E24AA),
-                    isSelected: tool == PaintingTool.brush,
-                    onTap: () => viewModel.selectTool(PaintingTool.brush),
-                  ),
-                  const SizedBox(width: 8),
-                  _ToolPill(
-                    icon: Icons.auto_fix_normal_rounded,
-                    label: 'Eraser',
-                    activeColor: const Color(0xFFFF8C00),
-                    isSelected: tool == PaintingTool.eraser,
-                    onTap: () => viewModel.selectTool(PaintingTool.eraser),
-                  ),
-                  const SizedBox(width: 8),
-                  _ToolPill(
-                    icon: Icons.pan_tool_rounded,
-                    label: 'Move',
-                    activeColor: const Color(0xFF2E86FF),
-                    isSelected: tool == PaintingTool.pan,
-                    onTap: () => viewModel.selectTool(PaintingTool.pan),
-                  ),
-                  const SizedBox(width: 10),
-                  _IconActionButton(
-                    icon: Icons.undo_rounded,
-                    tooltip: 'Undo',
-                    onTap: viewModel.canUndo ? viewModel.undo : null,
-                  ),
-                  const SizedBox(width: 6),
-                  _IconActionButton(
-                    icon: Icons.redo_rounded,
-                    tooltip: 'Redo',
-                    onTap: viewModel.canRedo ? viewModel.redo : null,
-                  ),
-                ],
+            if (wrapLayout)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: toolButtons,
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < toolButtons.length; i++) ...[
+                      toolButtons[i],
+                      if (i < toolButtons.length - 1) const SizedBox(width: 8),
+                    ],
+                  ],
+                ),
               ),
-            ),
 
             // Brush size + Inside-Lines sub-strip
             AnimatedSize(
@@ -98,8 +110,11 @@ class StudioToolBar extends StatelessWidget {
                             width: 1.5,
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          runSpacing: 6,
                           children: [
                             const Text(
                               'Size:',
@@ -109,8 +124,7 @@ class StudioToolBar extends StatelessWidget {
                                 color: Color(0xFF56596D),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            for (final size in BrushSize.values) ...[
+                            for (final size in BrushSize.values)
                               _BrushSizeDot(
                                 size: size,
                                 color: tool == PaintingTool.eraser
@@ -119,11 +133,8 @@ class StudioToolBar extends StatelessWidget {
                                 selected: viewModel.brushSize == size,
                                 onTap: () => viewModel.selectBrushSize(size),
                               ),
-                              const SizedBox(width: 6),
-                            ],
                             if (tool == PaintingTool.brush &&
-                                !viewModel.isSketchMode) ...[
-                              const SizedBox(width: 6),
+                                !viewModel.isSketchMode)
                               GestureDetector(
                                 onTap: viewModel.toggleStayInLines,
                                 child: AnimatedContainer(
@@ -171,7 +182,6 @@ class StudioToolBar extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                            ],
                           ],
                         ),
                       ),
@@ -193,26 +203,32 @@ class StudioToolBar extends StatelessWidget {
                                 width: 1.5,
                               ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 6,
+                              runSpacing: 6,
                               children: [
-                                const Icon(
-                                  Icons.contrast_rounded,
-                                  size: 16,
-                                  color: Color(0xFF56596D),
+                                const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.contrast_rounded,
+                                      size: 16,
+                                      color: Color(0xFF56596D),
+                                    ),
+                                    SizedBox(width: 5),
+                                    Text(
+                                      'Lines:',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF56596D),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 6),
-                                const Text(
-                                  'Sketch Lines:',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF56596D),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                for (final preset
-                                    in SketchLineStrength.values) ...[
+                                for (final preset in SketchLineStrength.values)
                                   GestureDetector(
                                     onTap: () =>
                                         viewModel.setSketchLineStrength(preset),
@@ -243,8 +259,6 @@ class StudioToolBar extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 5),
-                                ],
                               ],
                             ),
                           ),

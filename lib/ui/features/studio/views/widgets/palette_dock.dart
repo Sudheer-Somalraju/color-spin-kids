@@ -6,139 +6,261 @@ import '../../view_models/studio_view_model.dart';
 import 'paint_splash_overlay.dart';
 
 /// Multi-palette color dock with chunky swatches and a rainbow Spinner Mixer button.
+///
+/// Uses a compact horizontal bar on mobile phones and a full vertical paint board
+/// on laptop/desktop screens so no colors or palette tabs are ever truncated.
 class PaletteDock extends StatelessWidget {
   const PaletteDock({
     super.key,
     required this.viewModel,
     required this.onOpenSpinnerMixer,
+    this.verticalLayout = false,
   });
 
   final StudioViewModel viewModel;
   final VoidCallback onOpenSpinnerMixer;
+  final bool verticalLayout;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
-        final palettes = viewModel.palettes;
-        final activePalette = viewModel.currentPalette;
-        final selectedColor = viewModel.selectedColor;
+        if (verticalLayout) {
+          return _buildVerticalDesktopDock(context);
+        }
+        return _buildHorizontalMobileDock(context);
+      },
+    );
+  }
 
-        return Container(
-          padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x14232533),
-                blurRadius: 16,
-                offset: Offset(0, -4),
-              ),
+  Widget _buildVerticalDesktopDock(BuildContext context) {
+    final palettes = viewModel.palettes;
+    final activePalette = viewModel.currentPalette;
+    final selectedColor = viewModel.selectedColor;
+
+    return Container(
+      key: const Key('vertical_palette_dock'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: const Color(0xFFE7DFCF), width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x12232533),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // All 6 palette tabs wrapped cleanly so none are truncated
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var index = 0; index < palettes.length; index++)
+                _PaletteTabChip(
+                  paletteIcon: palettes[index].icon,
+                  label: palettes[index].name,
+                  accentColor: palettes[index].accentColor,
+                  isSelected: index == viewModel.selectedPaletteIndex,
+                  onTap: () => viewModel.selectPalette(index),
+                ),
             ],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Palette theme switcher tabs
-              SizedBox(
-                height: 36,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  itemCount: palettes.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final palette = palettes[index];
-                    final isSelected = index == viewModel.selectedPaletteIndex;
-                    return GestureDetector(
-                      onTap: () => viewModel.selectPalette(index),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? palette.accentColor
-                              : const Color(0xFFF6F3EB),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              palette.icon,
-                              size: 16,
-                              color: isSelected
-                                  ? Colors.white
-                                  : palette.accentColor,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              palette.name,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: isSelected
-                                    ? Colors.white
-                                    : const Color(0xFF3E4155),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
 
-              const SizedBox(height: 10),
+          const SizedBox(height: 12),
 
-              // Spinner Mixer launcher button + scrollable chunky color circles
-              SizedBox(
-                height: 60,
-                child: Row(
+          // Full-width Spinner Color Mixer launcher
+          _SpinnerMixerLauncher(
+            selectedColor: selectedColor,
+            expanded: true,
+            onTap: onOpenSpinnerMixer,
+          ),
+
+          const SizedBox(height: 12),
+
+          // Vertical scrollable grid showing all paints clearly
+          Expanded(
+            child: SingleChildScrollView(
+              child: Center(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.center,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(left: 14, right: 10),
-                      child: _SpinnerMixerLauncher(
-                        selectedColor: selectedColor,
-                        onTap: onOpenSpinnerMixer,
+                    for (final color in activePalette.colors)
+                      SizedBox(
+                        width: 54,
+                        height: 54,
+                        child: _ColorSwatchButton(
+                          color: color,
+                          isSelected:
+                              color.toARGB32() == selectedColor.toARGB32(),
+                          onSelectedWithCenter: (globalCenter) {
+                            showColorSplashOverlay(
+                              context,
+                              globalCenter: globalCenter,
+                              color: color,
+                              maxRadius: 56.0,
+                            );
+                            viewModel.selectColor(color);
+                          },
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.only(right: 16),
-                        itemCount: activePalette.colors.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 10),
-                        itemBuilder: (context, index) {
-                          final color = activePalette.colors[index];
-                          final isSelected =
-                              color.toARGB32() == selectedColor.toARGB32();
-                          return _ColorSwatchButton(
-                            color: color,
-                            isSelected: isSelected,
-                            onSelectedWithCenter: (globalCenter) {
-                              showColorSplashOverlay(
-                                context,
-                                globalCenter: globalCenter,
-                                color: color,
-                                maxRadius: 56.0,
-                              );
-                              viewModel.selectColor(color);
-                            },
-                          );
-                        },
-                      ),
-                    ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
-        );
-      },
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHorizontalMobileDock(BuildContext context) {
+    final palettes = viewModel.palettes;
+    final activePalette = viewModel.currentPalette;
+    final selectedColor = viewModel.selectedColor;
+
+    return Container(
+      key: const Key('horizontal_palette_dock'),
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x14232533),
+            blurRadius: 16,
+            offset: Offset(0, -4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Palette theme switcher tabs
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              itemCount: palettes.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final palette = palettes[index];
+                final isSelected = index == viewModel.selectedPaletteIndex;
+                return _PaletteTabChip(
+                  paletteIcon: palette.icon,
+                  label: palette.name,
+                  accentColor: palette.accentColor,
+                  isSelected: isSelected,
+                  onTap: () => viewModel.selectPalette(index),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          // Spinner Mixer launcher button + scrollable chunky color circles
+          SizedBox(
+            height: 60,
+            child: Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 14, right: 10),
+                  child: _SpinnerMixerLauncher(
+                    selectedColor: selectedColor,
+                    onTap: onOpenSpinnerMixer,
+                  ),
+                ),
+                Expanded(
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(right: 16),
+                    itemCount: activePalette.colors.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (context, index) {
+                      final color = activePalette.colors[index];
+                      final isSelected =
+                          color.toARGB32() == selectedColor.toARGB32();
+                      return _ColorSwatchButton(
+                        color: color,
+                        isSelected: isSelected,
+                        onSelectedWithCenter: (globalCenter) {
+                          showColorSplashOverlay(
+                            context,
+                            globalCenter: globalCenter,
+                            color: color,
+                            maxRadius: 56.0,
+                          );
+                          viewModel.selectColor(color);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaletteTabChip extends StatelessWidget {
+  const _PaletteTabChip({
+    required this.paletteIcon,
+    required this.label,
+    required this.accentColor,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final IconData paletteIcon;
+  final String label;
+  final Color accentColor;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: isSelected ? accentColor : const Color(0xFFF6F3EB),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              paletteIcon,
+              size: 15,
+              color: isSelected ? Colors.white : accentColor,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: isSelected ? Colors.white : const Color(0xFF3E4155),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -147,23 +269,26 @@ class _SpinnerMixerLauncher extends StatelessWidget {
   const _SpinnerMixerLauncher({
     required this.selectedColor,
     required this.onTap,
+    this.expanded = false,
   });
 
   final Color selectedColor;
   final VoidCallback onTap;
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: 'Spin Color Mixer',
       child: GestureDetector(
+        key: const Key('spinner_mixer_launcher'),
         onTap: onTap,
         child: Container(
-          height: 54,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             color: const Color(0xFFFFF5DA),
-            borderRadius: BorderRadius.circular(27),
+            borderRadius: BorderRadius.circular(25),
             border: Border.all(
               color: const Color(0xFFFFB703),
               width: 2.5,
@@ -177,22 +302,27 @@ class _SpinnerMixerLauncher extends StatelessWidget {
             ],
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               SizedBox(
-                width: 34,
-                height: 34,
+                width: 32,
+                height: 32,
                 child: CustomPaint(
                   painter: _MiniWheelPainter(centerColor: selectedColor),
                 ),
               ),
-              const SizedBox(width: 7),
-              const Text(
-                'Mix',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF232533),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  expanded ? 'Color Mixer' : 'Mix',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF232533),
+                  ),
                 ),
               ),
             ],

@@ -179,13 +179,19 @@ void main() {
       expect(find.text('Brush'), findsOneWidget);
       expect(find.text('100%'), findsOneWidget);
 
+      // Verify desktop wide screen uses vertical paint dock with all 6 palettes visible
+      expect(find.byKey(const Key('vertical_palette_dock')), findsOneWidget);
+      expect(find.text('Rainbow'), findsOneWidget);
+      expect(find.text('My Mixes'), findsOneWidget);
+      expect(find.text('Move'), findsOneWidget);
+
       // Tap Zoom In (+) button and verify zoom increases to 140%
       await tester.tap(find.byTooltip('Zoom In'));
       await tester.pump();
       expect(find.text('140%'), findsOneWidget);
 
       // Open Spinner Color Mixer sheet and use Mix 2 Colors
-      await tester.tap(find.text('Mix'));
+      await tester.tap(find.byKey(const Key('spinner_mixer_launcher')));
       await tester.pumpAndSettle();
       expect(find.text('Color Spinner Mixer'), findsOneWidget);
 
@@ -196,6 +202,23 @@ void main() {
       await tester.tap(find.byKey(const Key('use_mixed_color_button')));
       await tester.pumpAndSettle();
       expect(find.text('Color Spinner Mixer'), findsNothing);
+    });
+
+    testWidgets('uses horizontal palette dock on mobile portrait screens',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(400, 840);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const ColorSpinKidsApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Elephant & Sugarcane'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('horizontal_palette_dock')), findsOneWidget);
+      expect(find.byKey(const Key('vertical_palette_dock')), findsNothing);
     });
 
     testWidgets('supports painting an uploaded sketch via StudioViewModel',
