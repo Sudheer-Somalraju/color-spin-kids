@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -7,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/artwork_repository.dart';
 import '../../../../data/services/sound_effects_service.dart';
+import '../../../../data/services/web_bridge.dart';
 import '../../../../domain/models/brush_stroke.dart';
 import '../../../../domain/models/color_palette.dart';
 import '../../../../domain/models/coloring_object.dart';
@@ -219,8 +219,12 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final file = File(sketch.path);
-      final bytes = await file.readAsBytes();
+      final bytes = sketch.imageBytes ?? await readLocalFileBytes(sketch.path);
+      if (bytes == null) {
+        _isLoadingSketch = false;
+        notifyListeners();
+        return;
+      }
       final codec = await ui.instantiateImageCodec(
         bytes,
         targetWidth: _sketchWorkingSize,

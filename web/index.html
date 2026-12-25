@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="ColorSpin Kids — A joyful coloring, painting, and rotating spinner color-mixer app for kids under 10.">
+
+  <!-- iOS / PWA meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ColorSpin Kids">
+  <meta name="theme-color" content="#FFFBF2">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>ColorSpin Kids — Paint & Spin Colors!</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #FFFBF2;
+      overflow: hidden;
+      touch-action: none;
+    }
+  </style>
+  <script>
+    (function () {
+      let audioCtx = null;
+
+      function getAudioContext() {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(function () {});
+        }
+        return audioCtx;
+      }
+
+      // Playful 230ms synthesized "fush-splish!" paint splash sound
+      window.__colorSpinPlayFush = function () {
+        try {
+          const ctx = getAudioContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const duration = 0.23;
+
+          // 1. Airy sweeping bandpass noise ("f-shhh!")
+          const bufferSize = Math.floor(ctx.sampleRate * duration);
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+
+          const noise = ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.Q.value = 1.6;
+          const pitchShift = 0.94 + Math.random() * 0.12;
+          filter.frequency.setValueAtTime(750 * pitchShift, now);
+          filter.frequency.exponentialRampToValueAtTime(2700 * pitchShift, now + 0.06);
+          filter.frequency.exponentialRampToValueAtTime(880 * pitchShift, now + duration);
+
+          const noiseGain = ctx.createGain();
+          noiseGain.gain.setValueAtTime(0.001, now);
+          noiseGain.gain.linearRampToValueAtTime(0.42, now + 0.015);
+          noiseGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          noise.connect(filter);
+          filter.connect(noiseGain);
+          noiseGain.connect(ctx.destination);
+          noise.start(now);
+          noise.stop(now + duration);
+
+          // 2. Cheerful wet paint-drop blip
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(340 * pitchShift, now);
+          osc.frequency.exponentialRampToValueAtTime(820 * pitchShift, now + 0.075);
+
+          const oscGain = ctx.createGain();
+          oscGain.gain.setValueAtTime(0.001, now);
+          oscGain.gain.linearRampToValueAtTime(0.18, now + 0.015);
+          oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+          osc.connect(oscGain);
+          oscGain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.085);
+        } catch (_) {}
+      };
+
+      // Instant PNG download helper for Web Save button
+      window.__colorSpinDownloadPng = function (base64Png, fileName) {
+        try {
+          const link = document.createElement('a');
+          link.href = 'data:image/png;base64,' + base64Png;
+          link.download = fileName || 'ColorSpinKids.png';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      };
+
+      // Browser file/photo picker -> aspect-fit 768x768 PNG ("title|||base64")
+      window.__colorSpinPickSketch = function () {
+        return new Promise(function (resolve) {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = 'image/*';
+          input.style.display = 'none';
+          let settled = false;
+          function finish(val) {
+            if (settled) return;
+            settled = true;
+            if (input.parentNode) input.parentNode.removeChild(input);
+            resolve(val || '');
+          }
+
+          input.addEventListener('cancel', function () { finish(''); });
+          input.addEventListener('change', function () {
+            const file = input.files && input.files[0];
+            if (!file) { finish(''); return; }
+            const cleanTitle = (file.name || 'My Sketch')
+              .replace(/\.[^.]+$/, '')
+              .replace(/[^A-Za-z0-9_ -]/g, '')
+              .trim()
+              .slice(0, 24) || 'My Sketch';
+
+            const reader = new FileReader();
+            reader.onerror = function () { finish(''); };
+            reader.onload = function () {
+              const img = new Image();
+              img.onerror = function () { finish(''); };
+              img.onload = function () {
+                const side = 768;
+                const canvas = document.createElement('canvas');
+                canvas.width = side;
+                canvas.height = side;
+                const c = canvas.getContext('2d');
+                c.fillStyle = '#FFFFFF';
+                c.fillRect(0, 0, side, side);
+                const pad = 16;
+                const avail = side - pad * 2;
+                const scale = Math.min(avail / img.width, avail / img.height);
+                const w = img.width * scale;
+                const h = img.height * scale;
+                c.drawImage(img, (side - w) / 2, (side - h) / 2, w, h);
+                const dataUrl = canvas.toDataURL('image/png');
+                const b64 = dataUrl.split(',')[1] || '';
+                finish(cleanTitle + '|||' + b64);
+              };
+              img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+          });
+
+          document.body.appendChild(input);
+          input.click();
+        });
+      };
+    })();
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

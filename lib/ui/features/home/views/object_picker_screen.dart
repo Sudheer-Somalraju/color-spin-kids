@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/artwork_repository.dart';
@@ -7,6 +5,7 @@ import '../../../../data/repositories/gallery_repository.dart';
 import '../../../../domain/models/brush_stroke.dart';
 import '../../../../domain/models/coloring_object.dart';
 import '../../../../domain/models/user_sketch.dart';
+import '../../../core/platform_image.dart';
 import '../../gallery/views/gallery_screen.dart';
 import '../../studio/view_models/studio_view_model.dart';
 import '../../studio/views/studio_screen.dart';
@@ -533,12 +532,10 @@ class _UploadedSketchCard extends StatelessWidget {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(18),
-                        child: Image.file(
-                          File(sketch.path),
+                        child: PlatformImage(
+                          path: sketch.path,
+                          bytes: sketch.imageBytes,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const Center(
-                            child: Icon(Icons.draw_rounded, size: 42),
-                          ),
                         ),
                       ),
                     ),

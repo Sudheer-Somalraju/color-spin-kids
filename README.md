@@ -1,17 +1,18 @@
 # ColorSpin Kids 🎨
 
-A cheerful, kid-friendly Android coloring & painting app designed for kids under 10.
+A cheerful, kid-friendly coloring & painting app designed for kids under 10 — playable right in your browser (iPhone, iPad, Android, or computer) with zero install, or as an Android APK!
 
-## What's New in v2.0.0
-- **60 Built-in Coloring Pictures & Styles** organized into browsable categories (*Animals*, *Kids & Play*, *Nature*, *Vehicles*, *Space & Magic*, *Treats*, and *Patterns*), featuring gentle scenes including:
-  - Elephant eating sugarcane
-  - Bunny eating carrot
-  - Horse grazing on grass
-  - Dolphin jumping above water
-  - Kids on a swing & flying a kite
-  - Apple falling from a tree
-  - Plus 54 more gentle animals, playgrounds, vehicles, treats, and mandalas!
-- **Upload Your Own Sketch & Paint It**: Pick any drawing or coloring sheet from your phone, adjust line strength live (*Pencil* / *Normal* / *Bold*), and paint inside your own lines with fast tap-to-fill flood fill, freehand brush, 100%–500% zoom, all 6 palettes, and the Spinner Color Mixer!
+## Play Instantly in Your Browser (No Install!)
+👉 **[Open ColorSpin Kids Web App](https://sudheer-somalraju.github.io/color-spin-kids/)**
 
-## Install on Android
-Download `ColorSpinKids-v2.0.0.apk` from the [Releases](https://github.com/Sudheer-Somalraju/color-spin-kids/releases/latest) page and open it on your Android phone (updates cleanly right over v1.0.0).
+Works on iPhone Safari, Android Chrome, iPad, Mac, and Windows — you can also tap **Add to Home Screen** to launch it full-screen like an app!
+
+## Download Android App (APK)
+👉 **[Download ColorSpinKids-v2.1.0.apk](https://github.com/Sudheer-Somalraju/color-spin-kids/releases/latest)**
+
+## Features
+- **60 Built-in Coloring Pictures & Styles** across 7 categories (*Animals*, *Kids & Play*, *Nature*, *Vehicles*, *Space & Magic*, *Treats*, and *Patterns*), including Elephant & Sugarcane, Bunny & Carrot, Grazing Horse, Jumping Dolphin, Swing & Kite, and Falling Apple Tree.
+- **Upload Your Own Sketch & Paint It**: Pick any drawing photo or coloring page, adjust line clarity (*Pencil* / *Normal* / *Bold*), and paint inside your own lines with fast tap-to-fill flood fill and freehand brush.
+- **Rotating Spinner Color Mixer & 6 Palettes**: Spin the rainbow color wheel, adjust brightness, or blend two paint colors with RYB mixing (Yellow + Blue → Green!).
+- **Color Splash & "Fush!" Sound**: Playful paint-droplet burst and splash sound when choosing or filling colors (with a mute toggle in the top bar).
+- **Zoom & Save**: 100%–500% pinch-to-zoom, `+`/`-`/`Reset` buttons, lossless Undo/Redo, and PNG save/download.

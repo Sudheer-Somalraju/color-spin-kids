@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/gallery_repository.dart';
 import '../../../../data/services/gallery_channel_service.dart';
+import '../../../core/platform_image.dart';
 
-/// Displays paintings the child has saved on the device.
+/// Displays paintings the child has saved on the device or in this browser session.
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({
     super.key,
@@ -103,8 +102,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
               ),
               ClipRRect(
                 borderRadius: BorderRadius.circular(18),
-                child: Image.file(
-                  File(item.path),
+                child: PlatformImage(
+                  path: item.path,
+                  bytes: item.imageBytes,
                   fit: BoxFit.contain,
                 ),
               ),
@@ -186,8 +186,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
                             Expanded(
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(14),
-                                child: Image.file(
-                                  File(item.path),
+                                child: PlatformImage(
+                                  path: item.path,
+                                  bytes: item.imageBytes,
                                   fit: BoxFit.cover,
                                   width: double.infinity,
                                 ),
