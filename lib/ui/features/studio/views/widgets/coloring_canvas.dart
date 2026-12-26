@@ -196,8 +196,12 @@ void _drawStroke(
     }
   }
 
+  final strokeBaseColor = stroke.isGlitter
+      ? Color.lerp(stroke.color, const Color(0xFF140B29), 0.24)!
+      : stroke.color;
+
   final paint = Paint()
-    ..color = stroke.color
+    ..color = strokeBaseColor
     ..strokeWidth = stroke.strokeWidth
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round
@@ -281,7 +285,7 @@ class _ColoringCanvasState extends State<ColoringCanvas>
     );
     _shimmerController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2600),
+      duration: const Duration(milliseconds: 2200),
     );
     _syncShimmerAnimation();
     widget.viewModel.addListener(_onViewModelChanged);

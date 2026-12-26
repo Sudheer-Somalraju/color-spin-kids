@@ -8,7 +8,7 @@ A cheerful, kid-friendly coloring & painting app designed for kids under 10 — 
 Works on iPhone Safari, Android Chrome, iPad, Mac, and Windows — you can also tap **Add to Home Screen** to launch it full-screen like an app!
 
 ## Download Android App (APK)
-👉 **[Download ColorSpinKids-v2.2.0.apk](https://github.com/Sudheer-Somalraju/color-spin-kids/releases/latest)**
+👉 **[Download ColorSpinKids-v2.2.1.apk](https://github.com/Sudheer-Somalraju/color-spin-kids/releases/latest)**
 
 ## Features
 - **60 Built-in Coloring Pictures & Styles** across 7 categories (*Animals*, *Kids & Play*, *Nature*, *Vehicles*, *Space & Magic*, *Treats*, and *Patterns*), including Elephant & Sugarcane, Bunny & Carrot, Grazing Horse, Jumping Dolphin, Swing & Kite, and Falling Apple Tree.

@@ -202,13 +202,31 @@ class SketchFloodFillEngine {
     final boundaryBleed = <int>[];
     final glitterIndices = isGlitter ? <int>[] : null;
 
-    // For glitter fills, allow re-filling over an already-filled region by matching approximate region
-    // (still bounded cleanly by _lineMask == 1).
+    // For glitter fills or re-filling over an already-speckled glitter region,
+    // allow matching within the enclosed outline walls (_lineMask == 0).
+    // Check if the tapped pixel neighborhood already has multi-tone glitter speckles.
+    var targetIsSpeckled = false;
+    if (sx > 1 && sx < width - 2 && sy > 1 && sy < height - 2) {
+      var diffs = 0;
+      for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          final nIdx = (sy + dy) * width + (sx + dx);
+          if (_lineMask[nIdx] == 0 && _fillPixels[nIdx] != target) {
+            diffs++;
+          }
+        }
+      }
+      targetIsSpeckled = diffs >= 3;
+    }
+
     bool matchesTarget(int idx) {
       if (_lineMask[idx] != 0) return false;
       if (visited[idx] != 0) return false;
+      if (targetIsSpeckled) {
+        // Fill cleanly across all glitter speckle pixels until the dark outline wall
+        return true;
+      }
       if (isGlitter) {
-        // Match target pixel color or close glitter variant within the same enclosed shape
         final p = _fillPixels[idx];
         if (p == target) return true;
         final dr = ((p & 0xFF) - (target & 0xFF)).abs();
@@ -298,32 +316,91 @@ class SketchFloodFillEngine {
     }
 
     if (glitterIndices != null && glitterIndices.isNotEmpty) {
-      final whiteSparkle = _packRgba(255, 255, 255, 255);
-      final lightTone = colorToRgba32(Color.lerp(fillColor, Colors.white, 0.65)!);
-      final warmGlint = colorToRgba32(
-        Color.lerp(fillColor, const Color(0xFFFFF6C2), 0.72)!,
-      );
-      final deepFacet = colorToRgba32(
-        Color.lerp(fillColor, const Color(0xFF1A1828), 0.22)!,
-      );
+      final hsl = HSLColor.fromColor(fillColor);
+      final isNeutral = hsl.saturation < 0.16;
 
+      final deepBase = colorToRgba32(
+        HSLColor.fromAHSL(
+          1.0,
+          hsl.hue,
+          isNeutral ? 0.14 : math.max(hsl.saturation, 0.84).clamp(0.0, 1.0),
+          (hsl.lightness * 0.54).clamp(0.12, 0.44),
+        ).toColor(),
+      );
+      final brightTone = colorToRgba32(
+        HSLColor.fromAHSL(
+          1.0,
+          hsl.hue,
+          isNeutral ? 0.10 : math.max(hsl.saturation, 0.92).clamp(0.0, 1.0),
+          (hsl.lightness + 0.24).clamp(0.66, 0.88),
+        ).toColor(),
+      );
+      final prismWarm = colorToRgba32(
+        isNeutral
+            ? const Color(0xFFFFD6F6)
+            : HSLColor.fromAHSL(1.0, (hsl.hue + 36.0) % 360.0, 0.96, 0.66).toColor(),
+      );
+      final prismCool = colorToRgba32(
+        isNeutral
+            ? const Color(0xFFB5ECFF)
+            : HSLColor.fromAHSL(1.0, (hsl.hue - 38.0 + 360.0) % 360.0, 0.96, 0.64)
+                .toColor(),
+      );
+      final prismAccent = colorToRgba32(
+        isNeutral
+            ? const Color(0xFFFFF0A6)
+            : HSLColor.fromAHSL(1.0, (hsl.hue + 145.0) % 360.0, 0.95, 0.72).toColor(),
+      );
+      final whiteSparkle = _packRgba(255, 255, 255, 255);
+
+      // Stamp dense holographic glitter dust + soft bokeh glow patches + crisp white cross-stars
+      final starCenters = <int>[];
       for (final idx in glitterIndices) {
         final py = idx ~/ width;
         final px = idx - py * width;
-        // 2x2 sparkle cluster hash so glitter specks are crisp and visible on high-DPI phones
+
+        // Subtle bokeh wave modulation across macro blocks
+        final wave = math.sin(px * 0.09 + py * 0.07) * math.cos(px * 0.05 - py * 0.11);
+
         final gx = px >> 1;
         final gy = py >> 1;
         var h = gx * 374761393 + gy * 668265263;
         h = ((h ^ (h >> 13)) * 1274126177) & 0x7FFFFFFF;
-        final mod = h % 37;
+        final mod = h % 19;
+
         if (mod == 0) {
           _fillPixels[idx] = whiteSparkle;
+          if ((px & 1) == 0 && (py & 1) == 0 && (h % 95) == 0) {
+            starCenters.add(idx);
+          }
         } else if (mod == 1 || mod == 2) {
-          _fillPixels[idx] = lightTone;
-        } else if (mod == 3) {
-          _fillPixels[idx] = warmGlint;
-        } else if (mod == 4) {
-          _fillPixels[idx] = deepFacet;
+          _fillPixels[idx] = brightTone;
+        } else if (mod == 3 || mod == 4) {
+          _fillPixels[idx] = prismWarm;
+        } else if (mod == 5 || mod == 6) {
+          _fillPixels[idx] = prismCool;
+        } else if (mod == 7) {
+          _fillPixels[idx] = prismAccent;
+        } else if (mod == 8 || mod == 9 || wave < -0.25) {
+          _fillPixels[idx] = deepBase;
+        }
+      }
+
+      // Add crisp 4-point white starburst crosses at hotspot centers (staying strictly inside filled pixels)
+      for (final cIdx in starCenters) {
+        final cy = cIdx ~/ width;
+        final cx = cIdx - cy * width;
+        for (var arm = -3; arm <= 3; arm++) {
+          final hx = cx + arm;
+          if (hx >= 0 && hx < width) {
+            final i = cy * width + hx;
+            if (visited[i] != 0) _fillPixels[i] = whiteSparkle;
+          }
+          final vy = cy + arm;
+          if (vy >= 0 && vy < height) {
+            final i = vy * width + cx;
+            if (visited[i] != 0) _fillPixels[i] = whiteSparkle;
+          }
         }
       }
     }

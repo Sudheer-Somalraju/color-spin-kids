@@ -62,18 +62,18 @@ class ArtworkRepository {
         accentColor: Color(0xFFD946EF),
         isGlitter: true,
         colors: [
-          Color(0xFFFFC300), // Gold Glitter
-          Color(0xFFC8D3E0), // Silver Sparkle
-          Color(0xFFFF5CA8), // Princess Pink Glitter
-          Color(0xFFE63946), // Ruby Shimmer
-          Color(0xFF00D4FF), // Ocean Aqua Glitter
-          Color(0xFF3A7BFF), // Sapphire Star
-          Color(0xFFA855F7), // Amethyst Magic
-          Color(0xFF22C55E), // Emerald Fairy
-          Color(0xFFF4978E), // Rose Gold Glitter
-          Color(0xFFFF7A3D), // Sunset Coral Glitter
-          Color(0xFF72EFDD), // Mermaid Mint Glitter
-          Color(0xFF3B2F80), // Midnight Galaxy Glitter
+          Color(0xFF7C3AED), // Galaxy Amethyst Glitter
+          Color(0xFF06B6D4), // Peacock Teal Glitter
+          Color(0xFFFFB703), // Liquid Gold Glitter
+          Color(0xFFEC4899), // Hot Magenta Glitter
+          Color(0xFF2563EB), // Royal Sapphire Glitter
+          Color(0xFFE11D48), // Ruby Crimson Glitter
+          Color(0xFF10B981), // Emerald Fairy Glitter
+          Color(0xFFA21CAF), // Electric Orchid Glitter
+          Color(0xFFF97316), // Fiery Amber Glitter
+          Color(0xFF3B2F80), // Midnight Indigo Glitter
+          Color(0xFFFB7185), // Rose Diamond Glitter
+          Color(0xFF94A3B8), // Diamond Silver Glitter
         ],
       ),
       ColorPalette(
