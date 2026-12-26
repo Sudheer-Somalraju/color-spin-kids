@@ -1,14 +1,12 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../domain/utils/glitter_painter.dart';
 import '../../../../../domain/utils/paint_color_mixer.dart';
 import '../../view_models/studio_view_model.dart';
 import 'paint_splash_overlay.dart';
 
-/// Multi-palette color dock with chunky swatches and a rainbow Spinner Mixer button.
-///
-/// Uses a compact horizontal bar on mobile phones and a full vertical paint board
-/// on laptop/desktop screens so no colors or palette tabs are ever truncated.
+/// Multi-palette color dock with chunky swatches, Glitter paints, and Spinner Mixer button.
 class PaletteDock extends StatelessWidget {
   const PaletteDock({
     super.key,
@@ -38,6 +36,7 @@ class PaletteDock extends StatelessWidget {
     final palettes = viewModel.palettes;
     final activePalette = viewModel.currentPalette;
     final selectedColor = viewModel.selectedColor;
+    final isSelectedGlitter = viewModel.isSelectedGlitter;
 
     return Container(
       key: const Key('vertical_palette_dock'),
@@ -57,7 +56,6 @@ class PaletteDock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // All 6 palette tabs wrapped cleanly so none are truncated
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -75,7 +73,6 @@ class PaletteDock extends StatelessWidget {
 
           const SizedBox(height: 12),
 
-          // Full-width Spinner Color Mixer launcher
           _SpinnerMixerLauncher(
             selectedColor: selectedColor,
             expanded: true,
@@ -84,7 +81,6 @@ class PaletteDock extends StatelessWidget {
 
           const SizedBox(height: 12),
 
-          // Vertical scrollable grid showing all paints clearly
           Expanded(
             child: SingleChildScrollView(
               child: Center(
@@ -99,16 +95,22 @@ class PaletteDock extends StatelessWidget {
                         height: 54,
                         child: _ColorSwatchButton(
                           color: color,
+                          isGlitter: activePalette.isGlitter,
                           isSelected:
-                              color.toARGB32() == selectedColor.toARGB32(),
+                              color.toARGB32() == selectedColor.toARGB32() &&
+                                  activePalette.isGlitter == isSelectedGlitter,
                           onSelectedWithCenter: (globalCenter) {
                             showColorSplashOverlay(
                               context,
                               globalCenter: globalCenter,
                               color: color,
-                              maxRadius: 56.0,
+                              maxRadius: activePalette.isGlitter ? 64.0 : 56.0,
+                              isGlitter: activePalette.isGlitter,
                             );
-                            viewModel.selectColor(color);
+                            viewModel.selectColor(
+                              color,
+                              isGlitter: activePalette.isGlitter,
+                            );
                           },
                         ),
                       ),
@@ -126,6 +128,7 @@ class PaletteDock extends StatelessWidget {
     final palettes = viewModel.palettes;
     final activePalette = viewModel.currentPalette;
     final selectedColor = viewModel.selectedColor;
+    final isSelectedGlitter = viewModel.isSelectedGlitter;
 
     return Container(
       key: const Key('horizontal_palette_dock'),
@@ -144,7 +147,6 @@ class PaletteDock extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Palette theme switcher tabs
           SizedBox(
             height: 36,
             child: ListView.separated(
@@ -168,7 +170,6 @@ class PaletteDock extends StatelessWidget {
 
           const SizedBox(height: 10),
 
-          // Spinner Mixer launcher button + scrollable chunky color circles
           SizedBox(
             height: 60,
             child: Row(
@@ -189,18 +190,24 @@ class PaletteDock extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final color = activePalette.colors[index];
                       final isSelected =
-                          color.toARGB32() == selectedColor.toARGB32();
+                          color.toARGB32() == selectedColor.toARGB32() &&
+                              activePalette.isGlitter == isSelectedGlitter;
                       return _ColorSwatchButton(
                         color: color,
+                        isGlitter: activePalette.isGlitter,
                         isSelected: isSelected,
                         onSelectedWithCenter: (globalCenter) {
                           showColorSplashOverlay(
                             context,
                             globalCenter: globalCenter,
                             color: color,
-                            maxRadius: 56.0,
+                            maxRadius: activePalette.isGlitter ? 64.0 : 56.0,
+                            isGlitter: activePalette.isGlitter,
                           );
-                          viewModel.selectColor(color);
+                          viewModel.selectColor(
+                            color,
+                            isGlitter: activePalette.isGlitter,
+                          );
                         },
                       );
                     },
@@ -367,10 +374,12 @@ class _ColorSwatchButton extends StatelessWidget {
     required this.color,
     required this.isSelected,
     required this.onSelectedWithCenter,
+    this.isGlitter = false,
   });
 
   final Color color;
   final bool isSelected;
+  final bool isGlitter;
   final ValueChanged<Offset> onSelectedWithCenter;
 
   @override
@@ -411,16 +420,32 @@ class _ColorSwatchButton extends StatelessWidget {
             boxShadow: [
               BoxShadow(
                 color: isSelected
-                    ? color.withValues(alpha: 0.45)
+                    ? color.withValues(alpha: 0.48)
                     : const Color(0x18232533),
-                blurRadius: isSelected ? 10 : 4,
+                blurRadius: isSelected ? 11 : 4,
                 offset: const Offset(0, 3),
               ),
             ],
           ),
-          child: isSelected
-              ? Icon(Icons.check_rounded, color: checkColor, size: 26)
-              : null,
+          child: ClipOval(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (isGlitter)
+                  CustomPaint(
+                    painter: GlitterSwatchOverlayPainter(baseColor: color),
+                  ),
+                if (isSelected)
+                  Center(
+                    child: Icon(
+                      isGlitter ? Icons.auto_awesome_rounded : Icons.check_rounded,
+                      color: checkColor,
+                      size: 24,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

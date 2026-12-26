@@ -121,7 +121,8 @@ void main() {
       final vm = StudioViewModel(artworkRepository: repo);
 
       expect(vm.coloringObjects.length, greaterThanOrEqualTo(50));
-      expect(vm.palettes.length, equals(6));
+      expect(vm.palettes.length, equals(7));
+      expect(vm.palettes.any((p) => p.id == 'glitter' && p.isGlitter), isTrue);
 
       // Fill sky background
       vm.selectColor(const Color(0xFF2E86FF));
@@ -129,13 +130,26 @@ void main() {
       expect(vm.regionColors['bg'], equals(const Color(0xFF2E86FF)));
       expect(vm.canUndo, isTrue);
 
-      // Draw a freehand brush stroke
+      // Fill with a Glitter color and verify glitter state + undo/redo
+      vm.selectColor(const Color(0xFFFFC300), isGlitter: true);
+      expect(vm.isSelectedGlitter, isTrue);
+      vm.handleCanvasTap(const Offset(50, 50));
+      expect(vm.glitterRegions, contains('bg'));
+      expect(vm.hasAnyGlitter, isTrue);
+
+      await vm.undo();
+      expect(vm.glitterRegions, isNot(contains('bg')));
+      await vm.redo();
+      expect(vm.glitterRegions, contains('bg'));
+
+      // Draw a freehand glitter brush stroke
       vm.selectTool(PaintingTool.brush);
       vm.startStroke(const Offset(500, 600));
       vm.appendStrokePoint(const Offset(520, 610));
       vm.endStroke();
       expect(vm.strokes.length, equals(1));
       expect(vm.strokes.first.clipRegionId, isNotNull);
+      expect(vm.strokes.first.isGlitter, isTrue);
 
       // Undo stroke and redo stroke
       await vm.undo();
@@ -145,17 +159,18 @@ void main() {
       await vm.redo();
       expect(vm.strokes.length, equals(1));
 
-      // Applying mixed color saves into My Mixes palette
+      // Applying mixed color with glitter saves into My Mixes palette
       const customColor = Color(0xFF12AB89);
-      vm.applyMixedColor(customColor);
+      vm.applyMixedColor(customColor, isGlitter: true);
       expect(vm.selectedColor, equals(customColor));
+      expect(vm.isSelectedGlitter, isTrue);
       expect(vm.currentPalette.id, equals('mixes'));
       expect(vm.currentPalette.colors.first, equals(customColor));
     });
   });
 
   group('ColorSpinKidsApp widget tests', () {
-    testWidgets('shows Upload Sketch, filters 60+ styles, opens Elephant & Sugarcane, zooms, and uses Spinner Mixer',
+    testWidgets('shows Upload Sketch, filters 60+ styles, opens Elephant & Sugarcane, zooms, and uses Glitter & Spinner Mixer',
         (WidgetTester tester) async {
       await tester.pumpWidget(const ColorSpinKidsApp());
       await tester.pumpAndSettle();
@@ -179,21 +194,30 @@ void main() {
       expect(find.text('Brush'), findsOneWidget);
       expect(find.text('100%'), findsOneWidget);
 
-      // Verify desktop wide screen uses vertical paint dock with all 6 palettes visible
+      // Verify desktop wide screen uses vertical paint dock with Glitter & all palettes visible
       expect(find.byKey(const Key('vertical_palette_dock')), findsOneWidget);
       expect(find.text('Rainbow'), findsOneWidget);
+      expect(find.text('Glitter'), findsOneWidget);
       expect(find.text('My Mixes'), findsOneWidget);
       expect(find.text('Move'), findsOneWidget);
+
+      // Switch to Glitter palette
+      await tester.tap(find.text('Glitter'));
+      await tester.pumpAndSettle();
 
       // Tap Zoom In (+) button and verify zoom increases to 140%
       await tester.tap(find.byTooltip('Zoom In'));
       await tester.pump();
       expect(find.text('140%'), findsOneWidget);
 
-      // Open Spinner Color Mixer sheet and use Mix 2 Colors
+      // Open Spinner Color Mixer sheet, enable Glitter, and use Mix 2 Colors
       await tester.tap(find.byKey(const Key('spinner_mixer_launcher')));
       await tester.pumpAndSettle();
       expect(find.text('Color Spinner Mixer'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('mixer_glitter_toggle')));
+      await tester.pump();
+      expect(find.text('Glitter ON'), findsOneWidget);
 
       await tester.tap(find.text('Mix 2 Colors'));
       await tester.pumpAndSettle();

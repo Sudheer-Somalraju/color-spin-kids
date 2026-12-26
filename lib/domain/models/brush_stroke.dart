@@ -7,6 +7,7 @@ class BrushStroke {
     required this.color,
     required this.strokeWidth,
     this.isEraser = false,
+    this.isGlitter = false,
     this.clipRegionId,
   });
 
@@ -14,6 +15,7 @@ class BrushStroke {
   final Color color;
   final double strokeWidth;
   final bool isEraser;
+  final bool isGlitter;
 
   /// Optional region ID to clip this stroke neatly inside the lines.
   final String? clipRegionId;
@@ -24,6 +26,7 @@ class BrushStroke {
       color: color,
       strokeWidth: strokeWidth,
       isEraser: isEraser,
+      isGlitter: isGlitter,
       clipRegionId: clipRegionId,
     );
   }

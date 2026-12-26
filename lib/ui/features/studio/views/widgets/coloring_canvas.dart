@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../domain/models/brush_stroke.dart';
 import '../../../../../domain/models/coloring_object.dart';
 import '../../../../../domain/models/painting_tool.dart';
+import '../../../../../domain/utils/glitter_painter.dart';
 import '../../view_models/studio_view_model.dart';
 import 'paint_splash_overlay.dart';
 
@@ -15,15 +16,19 @@ class ColoringArtworkPainter extends CustomPainter {
     required this.object,
     required this.regionColors,
     required this.strokes,
+    this.glitterRegions = const {},
     this.activeStroke,
     this.outlineScale = 1.0,
+    this.shimmerPhase = 0.0,
   });
 
   final ColoringObject object;
   final Map<String, Color> regionColors;
+  final Set<String> glitterRegions;
   final List<BrushStroke> strokes;
   final BrushStroke? activeStroke;
   final double outlineScale;
+  final double shimmerPhase;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -42,16 +47,28 @@ class ColoringArtworkPainter extends CustomPainter {
     );
 
     final fillPaint = Paint()..style = PaintingStyle.fill;
-    for (final region in object.regions) {
-      fillPaint.color = regionColors[region.id] ?? region.defaultColor;
-      canvas.drawPath(region.path, fillPaint);
+    for (var i = 0; i < object.regions.length; i++) {
+      final region = object.regions[i];
+      final color = regionColors[region.id] ?? region.defaultColor;
+      if (glitterRegions.contains(region.id)) {
+        GlitterPainter.paintGlitterRegion(
+          canvas: canvas,
+          clipPath: region.path,
+          baseColor: color,
+          shimmerPhase: shimmerPhase,
+          seed: i + 1,
+        );
+      } else {
+        fillPaint.color = color;
+        canvas.drawPath(region.path, fillPaint);
+      }
     }
 
     for (final stroke in strokes) {
-      _drawStroke(canvas, stroke, object);
+      _drawStroke(canvas, stroke, object, shimmerPhase);
     }
     if (activeStroke != null) {
-      _drawStroke(canvas, activeStroke!, object);
+      _drawStroke(canvas, activeStroke!, object, shimmerPhase);
     }
 
     final outlinePaint = Paint()
@@ -84,9 +101,11 @@ class ColoringArtworkPainter extends CustomPainter {
   bool shouldRepaint(covariant ColoringArtworkPainter oldDelegate) {
     return oldDelegate.object.id != object.id ||
         oldDelegate.regionColors != regionColors ||
+        oldDelegate.glitterRegions != glitterRegions ||
         oldDelegate.strokes != strokes ||
         oldDelegate.activeStroke != activeStroke ||
-        oldDelegate.outlineScale != outlineScale;
+        oldDelegate.outlineScale != outlineScale ||
+        oldDelegate.shimmerPhase != shimmerPhase;
   }
 }
 
@@ -97,12 +116,14 @@ class SketchArtworkPainter extends CustomPainter {
     required this.lineImage,
     required this.strokes,
     this.activeStroke,
+    this.shimmerPhase = 0.0,
   });
 
   final ui.Image fillImage;
   final ui.Image lineImage;
   final List<BrushStroke> strokes;
   final BrushStroke? activeStroke;
+  final double shimmerPhase;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -120,7 +141,6 @@ class SketchArtworkPainter extends CustomPainter {
       lineImage.height.toDouble(),
     );
 
-    // 1. Flood-filled paper layer
     canvas.drawImageRect(
       fillImage,
       fillSrc,
@@ -128,7 +148,6 @@ class SketchArtworkPainter extends CustomPainter {
       Paint()..filterQuality = FilterQuality.low,
     );
 
-    // 2. Smooth freehand brush & eraser strokes in 1000x1000 normalized space
     final scale = math.min(size.width, size.height) / kColoringCanvasSize;
     canvas.save();
     canvas.scale(scale, scale);
@@ -136,14 +155,13 @@ class SketchArtworkPainter extends CustomPainter {
       const Rect.fromLTWH(0, 0, kColoringCanvasSize, kColoringCanvasSize),
     );
     for (final stroke in strokes) {
-      _drawStroke(canvas, stroke, null);
+      _drawStroke(canvas, stroke, null, shimmerPhase);
     }
     if (activeStroke != null) {
-      _drawStroke(canvas, activeStroke!, null);
+      _drawStroke(canvas, activeStroke!, null, shimmerPhase);
     }
     canvas.restore();
 
-    // 3. Crisp extracted dark sketch outlines always stay cleanly on top!
     canvas.drawImageRect(
       lineImage,
       lineSrc,
@@ -157,11 +175,17 @@ class SketchArtworkPainter extends CustomPainter {
     return oldDelegate.fillImage != fillImage ||
         oldDelegate.lineImage != lineImage ||
         oldDelegate.strokes != strokes ||
-        oldDelegate.activeStroke != activeStroke;
+        oldDelegate.activeStroke != activeStroke ||
+        oldDelegate.shimmerPhase != shimmerPhase;
   }
 }
 
-void _drawStroke(Canvas canvas, BrushStroke stroke, ColoringObject? object) {
+void _drawStroke(
+  Canvas canvas,
+  BrushStroke stroke,
+  ColoringObject? object,
+  double shimmerPhase,
+) {
   if (stroke.points.isEmpty) return;
 
   canvas.save();
@@ -203,6 +227,16 @@ void _drawStroke(Canvas canvas, BrushStroke stroke, ColoringObject? object) {
     canvas.drawPath(path, paint);
   }
 
+  if (stroke.isGlitter) {
+    GlitterPainter.paintGlitterAlongStroke(
+      canvas: canvas,
+      points: stroke.points,
+      baseColor: stroke.color,
+      strokeWidth: stroke.strokeWidth,
+      shimmerPhase: shimmerPhase,
+    );
+  }
+
   canvas.restore();
 }
 
@@ -222,7 +256,7 @@ class ColoringCanvas extends StatefulWidget {
 }
 
 class _ColoringCanvasState extends State<ColoringCanvas>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   double _scale = 1.0;
   Offset _offset = Offset.zero;
 
@@ -235,6 +269,7 @@ class _ColoringCanvasState extends State<ColoringCanvas>
   int _lastRippleTick = 0;
 
   late final AnimationController _rippleController;
+  late final AnimationController _shimmerController;
 
   @override
   void initState() {
@@ -242,8 +277,13 @@ class _ColoringCanvasState extends State<ColoringCanvas>
     _lastCanvasKeyId = widget.viewModel.activeCanvasKeyId;
     _rippleController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 380),
+      duration: const Duration(milliseconds: 420),
     );
+    _shimmerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2600),
+    );
+    _syncShimmerAnimation();
     widget.viewModel.addListener(_onViewModelChanged);
   }
 
@@ -251,7 +291,20 @@ class _ColoringCanvasState extends State<ColoringCanvas>
   void dispose() {
     widget.viewModel.removeListener(_onViewModelChanged);
     _rippleController.dispose();
+    _shimmerController.dispose();
     super.dispose();
+  }
+
+  void _syncShimmerAnimation() {
+    if (widget.viewModel.hasAnyGlitter) {
+      if (!_shimmerController.isAnimating) {
+        _shimmerController.repeat();
+      }
+    } else {
+      if (_shimmerController.isAnimating) {
+        _shimmerController.stop();
+      }
+    }
   }
 
   void _onViewModelChanged() {
@@ -266,6 +319,7 @@ class _ColoringCanvasState extends State<ColoringCanvas>
       _lastRippleTick = widget.viewModel.fillRippleTick;
       _rippleController.forward(from: 0.0);
     }
+    _syncShimmerAnimation();
   }
 
   Offset _clampOffset(
@@ -490,24 +544,36 @@ class _ColoringCanvasState extends State<ColoringCanvas>
                                   children: [
                                     RepaintBoundary(
                                       key: widget.exportBoundaryKey,
-                                      child: CustomPaint(
-                                        painter: renderSketch
-                                            ? SketchArtworkPainter(
-                                                fillImage: fillImg,
-                                                lineImage: lineImg,
-                                                strokes: widget.viewModel.strokes,
-                                                activeStroke:
-                                                    widget.viewModel.activeStroke,
-                                              )
-                                            : ColoringArtworkPainter(
-                                                object:
-                                                    widget.viewModel.currentObject,
-                                                regionColors:
-                                                    widget.viewModel.regionColors,
-                                                strokes: widget.viewModel.strokes,
-                                                activeStroke:
-                                                    widget.viewModel.activeStroke,
-                                              ),
+                                      child: AnimatedBuilder(
+                                        animation: _shimmerController,
+                                        builder: (context, _) {
+                                          final phase = widget.viewModel.hasAnyGlitter
+                                              ? _shimmerController.value
+                                              : 0.0;
+                                          return CustomPaint(
+                                            painter: renderSketch
+                                                ? SketchArtworkPainter(
+                                                    fillImage: fillImg,
+                                                    lineImage: lineImg,
+                                                    strokes: widget.viewModel.strokes,
+                                                    activeStroke: widget
+                                                        .viewModel.activeStroke,
+                                                    shimmerPhase: phase,
+                                                  )
+                                                : ColoringArtworkPainter(
+                                                    object: widget
+                                                        .viewModel.currentObject,
+                                                    regionColors: widget
+                                                        .viewModel.regionColors,
+                                                    glitterRegions: widget
+                                                        .viewModel.glitterRegions,
+                                                    strokes: widget.viewModel.strokes,
+                                                    activeStroke: widget
+                                                        .viewModel.activeStroke,
+                                                    shimmerPhase: phase,
+                                                  ),
+                                          );
+                                        },
                                       ),
                                     ),
                                     if (widget.viewModel.lastFillPoint != null)
@@ -526,6 +592,8 @@ class _ColoringCanvasState extends State<ColoringCanvas>
                                                     widget.viewModel.selectedColor,
                                                 progress: _rippleController.value,
                                                 seed: widget.viewModel.fillRippleTick,
+                                                isGlitter: widget
+                                                    .viewModel.lastFillIsGlitter,
                                               ),
                                             );
                                           },
@@ -696,12 +764,14 @@ class _CanvasFillSplashPainter extends CustomPainter {
     required this.color,
     required this.progress,
     required this.seed,
+    required this.isGlitter,
   });
 
   final Offset canvasPoint;
   final Color color;
   final double progress;
   final int seed;
+  final bool isGlitter;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -711,8 +781,9 @@ class _CanvasFillSplashPainter extends CustomPainter {
       center: center,
       color: color,
       progress: progress,
-      maxRadius: 58.0,
+      maxRadius: isGlitter ? 66.0 : 58.0,
       seed: seed,
+      isGlitter: isGlitter,
     ).paint(canvas, size);
   }
 
@@ -720,5 +791,6 @@ class _CanvasFillSplashPainter extends CustomPainter {
   bool shouldRepaint(covariant _CanvasFillSplashPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.canvasPoint != canvasPoint ||
-      oldDelegate.seed != seed;
+      oldDelegate.seed != seed ||
+      oldDelegate.isGlitter != isGlitter;
 }

@@ -26,9 +26,11 @@ enum BrushSize {
 class CanvasSnapshot {
   const CanvasSnapshot({
     required this.regionColors,
+    required this.glitterRegions,
     required this.strokes,
   });
 
   final Map<String, Color> regionColors;
+  final Set<String> glitterRegions;
   final List<BrushStroke> strokes;
 }

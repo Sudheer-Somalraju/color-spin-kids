@@ -56,6 +56,27 @@ class ArtworkRepository {
         ],
       ),
       ColorPalette(
+        id: 'glitter',
+        name: 'Glitter',
+        icon: Icons.diamond_rounded,
+        accentColor: Color(0xFFD946EF),
+        isGlitter: true,
+        colors: [
+          Color(0xFFFFC300), // Gold Glitter
+          Color(0xFFC8D3E0), // Silver Sparkle
+          Color(0xFFFF5CA8), // Princess Pink Glitter
+          Color(0xFFE63946), // Ruby Shimmer
+          Color(0xFF00D4FF), // Ocean Aqua Glitter
+          Color(0xFF3A7BFF), // Sapphire Star
+          Color(0xFFA855F7), // Amethyst Magic
+          Color(0xFF22C55E), // Emerald Fairy
+          Color(0xFFF4978E), // Rose Gold Glitter
+          Color(0xFFFF7A3D), // Sunset Coral Glitter
+          Color(0xFF72EFDD), // Mermaid Mint Glitter
+          Color(0xFF3B2F80), // Midnight Galaxy Glitter
+        ],
+      ),
+      ColorPalette(
         id: 'pastel',
         name: 'Pastel',
         icon: Icons.cloud_rounded,

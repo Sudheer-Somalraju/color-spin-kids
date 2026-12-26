@@ -390,6 +390,8 @@ class _ObjectPickerScreenState extends State<ObjectPickerScreen> {
                         // 3. Built-in Vector Coloring Objects
                         final obj = filteredObjects[cursor];
                         final savedColors = widget.viewModel.savedColorsFor(obj.id);
+                        final savedGlitter =
+                            widget.viewModel.savedGlitterRegionsFor(obj.id);
                         final savedStrokes = widget.viewModel.savedStrokesFor(obj.id);
                         final hasProgress =
                             savedColors.isNotEmpty || savedStrokes.isNotEmpty;
@@ -398,6 +400,8 @@ class _ObjectPickerScreenState extends State<ObjectPickerScreen> {
                           object: obj,
                           displayColors:
                               hasProgress ? savedColors : obj.previewPalette,
+                          displayGlitterRegions:
+                              hasProgress ? savedGlitter : const {},
                           displayStrokes: savedStrokes,
                           hasProgress: hasProgress,
                           onTap: () => _openVectorStudio(obj),
@@ -609,6 +613,7 @@ class _ObjectCard extends StatelessWidget {
   const _ObjectCard({
     required this.object,
     required this.displayColors,
+    required this.displayGlitterRegions,
     required this.displayStrokes,
     required this.hasProgress,
     required this.onTap,
@@ -616,6 +621,7 @@ class _ObjectCard extends StatelessWidget {
 
   final ColoringObject object;
   final Map<String, Color> displayColors;
+  final Set<String> displayGlitterRegions;
   final List<BrushStroke> displayStrokes;
   final bool hasProgress;
   final VoidCallback onTap;
@@ -654,6 +660,7 @@ class _ObjectCard extends StatelessWidget {
                           painter: ColoringArtworkPainter(
                             object: object,
                             regionColors: displayColors,
+                            glitterRegions: displayGlitterRegions,
                             strokes: displayStrokes,
                             outlineScale: 1.25,
                           ),

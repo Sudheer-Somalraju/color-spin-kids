@@ -8,6 +8,7 @@ class ColorPalette {
     required this.icon,
     required this.accentColor,
     required this.colors,
+    this.isGlitter = false,
   });
 
   final String id;
@@ -15,14 +16,16 @@ class ColorPalette {
   final IconData icon;
   final Color accentColor;
   final List<Color> colors;
+  final bool isGlitter;
 
-  ColorPalette copyWith({List<Color>? colors}) {
+  ColorPalette copyWith({List<Color>? colors, bool? isGlitter}) {
     return ColorPalette(
       id: id,
       name: name,
       icon: icon,
       accentColor: accentColor,
       colors: colors ?? this.colors,
+      isGlitter: isGlitter ?? this.isGlitter,
     );
   }
 }

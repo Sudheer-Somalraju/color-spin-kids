@@ -147,8 +147,15 @@ class SketchFloodFillEngine {
 
   /// Performs a fast scanline flood fill starting at ([startX], [startY]).
   ///
+  /// When [isGlitter] is true, adds deterministic metallic sheen and bright
+  /// sparkle specks inside the filled region.
   /// Returns `true` if any pixels changed.
-  bool floodFill(int startX, int startY, Color fillColor) {
+  bool floodFill(
+    int startX,
+    int startY,
+    Color fillColor, {
+    bool isGlitter = false,
+  }) {
     if (startX < 0 || startX >= width || startY < 0 || startY >= height) {
       return false;
     }
@@ -181,11 +188,10 @@ class SketchFloodFillEngine {
     final startIdx = sy * width + sx;
     final replacement = colorToRgba32(fillColor);
     final target = _fillPixels[startIdx];
-    if (target == replacement) return false;
+    if (!isGlitter && target == replacement) return false;
 
     final total = width * height;
     final visited = Uint8List(total);
-    // Stack holds packed (y * width + x) seeds
     final stack = Int32List(total);
     var sp = 0;
 
@@ -194,17 +200,35 @@ class SketchFloodFillEngine {
 
     var filledCount = 0;
     final boundaryBleed = <int>[];
+    final glitterIndices = isGlitter ? <int>[] : null;
+
+    // For glitter fills, allow re-filling over an already-filled region by matching approximate region
+    // (still bounded cleanly by _lineMask == 1).
+    bool matchesTarget(int idx) {
+      if (_lineMask[idx] != 0) return false;
+      if (visited[idx] != 0) return false;
+      if (isGlitter) {
+        // Match target pixel color or close glitter variant within the same enclosed shape
+        final p = _fillPixels[idx];
+        if (p == target) return true;
+        final dr = ((p & 0xFF) - (target & 0xFF)).abs();
+        final dg = (((p >> 8) & 0xFF) - ((target >> 8) & 0xFF)).abs();
+        final db = (((p >> 16) & 0xFF) - ((target >> 16) & 0xFF)).abs();
+        return dr + dg + db < 42;
+      }
+      return _fillPixels[idx] == target;
+    }
 
     while (sp > 0) {
       final seed = stack[--sp];
       final y = seed ~/ width;
       var x = seed - y * width;
 
-      // Walk left to scanline start
       final rowStart = y * width;
       while (x > 0 &&
           _lineMask[rowStart + x - 1] == 0 &&
-          _fillPixels[rowStart + x - 1] == target) {
+          visited[rowStart + x - 1] == 0 &&
+          matchesTarget(rowStart + x - 1)) {
         x--;
       }
 
@@ -213,29 +237,32 @@ class SketchFloodFillEngine {
 
       while (x < width) {
         final idx = rowStart + x;
-        if (_lineMask[idx] != 0 || _fillPixels[idx] != target) {
-          if (_lineMask[idx] != 0) {
-            boundaryBleed.add(idx);
-          }
+        if (_lineMask[idx] != 0) {
+          boundaryBleed.add(idx);
+          break;
+        }
+        if (visited[idx] != 0 && idx != seed) {
+          break;
+        }
+        if (idx != seed && !matchesTarget(idx)) {
           break;
         }
 
         _fillPixels[idx] = replacement;
         visited[idx] = 1;
         filledCount++;
+        glitterIndices?.add(idx);
 
-        // Bleed 1px under left edge if it is a dark line wall
         if (x > 0 && _lineMask[idx - 1] != 0) {
           boundaryBleed.add(idx - 1);
         }
 
-        // Check pixel above
         if (y > 0) {
           final upIdx = idx - width;
           if (_lineMask[upIdx] != 0) {
             boundaryBleed.add(upIdx);
             spanAbove = false;
-          } else if (visited[upIdx] == 0 && _fillPixels[upIdx] == target) {
+          } else if (matchesTarget(upIdx)) {
             if (!spanAbove) {
               stack[sp++] = upIdx;
               visited[upIdx] = 1;
@@ -246,13 +273,12 @@ class SketchFloodFillEngine {
           }
         }
 
-        // Check pixel below
         if (y < height - 1) {
           final downIdx = idx + width;
           if (_lineMask[downIdx] != 0) {
             boundaryBleed.add(downIdx);
             spanBelow = false;
-          } else if (visited[downIdx] == 0 && _fillPixels[downIdx] == target) {
+          } else if (matchesTarget(downIdx)) {
             if (!spanBelow) {
               stack[sp++] = downIdx;
               visited[downIdx] = 1;
@@ -267,9 +293,39 @@ class SketchFloodFillEngine {
       }
     }
 
-    // 1-pixel anti-halo bleed underneath dark outline pixels (completely covered by top ink layer!)
     for (final bIdx in boundaryBleed) {
       _fillPixels[bIdx] = replacement;
+    }
+
+    if (glitterIndices != null && glitterIndices.isNotEmpty) {
+      final whiteSparkle = _packRgba(255, 255, 255, 255);
+      final lightTone = colorToRgba32(Color.lerp(fillColor, Colors.white, 0.65)!);
+      final warmGlint = colorToRgba32(
+        Color.lerp(fillColor, const Color(0xFFFFF6C2), 0.72)!,
+      );
+      final deepFacet = colorToRgba32(
+        Color.lerp(fillColor, const Color(0xFF1A1828), 0.22)!,
+      );
+
+      for (final idx in glitterIndices) {
+        final py = idx ~/ width;
+        final px = idx - py * width;
+        // 2x2 sparkle cluster hash so glitter specks are crisp and visible on high-DPI phones
+        final gx = px >> 1;
+        final gy = py >> 1;
+        var h = gx * 374761393 + gy * 668265263;
+        h = ((h ^ (h >> 13)) * 1274126177) & 0x7FFFFFFF;
+        final mod = h % 37;
+        if (mod == 0) {
+          _fillPixels[idx] = whiteSparkle;
+        } else if (mod == 1 || mod == 2) {
+          _fillPixels[idx] = lightTone;
+        } else if (mod == 3) {
+          _fillPixels[idx] = warmGlint;
+        } else if (mod == 4) {
+          _fillPixels[idx] = deepFacet;
+        }
+      }
     }
 
     return filledCount > 0;

@@ -18,12 +18,14 @@ import '../../../../domain/utils/sketch_flood_fill_engine.dart';
 class _ObjectCanvasState {
   _ObjectCanvasState({
     required this.regionColors,
+    required this.glitterRegions,
     required this.strokes,
     required this.undoStack,
     required this.redoStack,
   });
 
   final Map<String, Color> regionColors;
+  final Set<String> glitterRegions;
   final List<BrushStroke> strokes;
   final List<CanvasSnapshot> undoStack;
   final List<CanvasSnapshot> redoStack;
@@ -66,6 +68,7 @@ class StudioViewModel extends ChangeNotifier {
         _palettes = List<ColorPalette>.from(artworkRepository.defaultPalettes()),
         _currentObject = artworkRepository.coloringObjects.first {
     _selectedColor = _palettes.first.colors.first;
+    _isSelectedGlitter = _palettes.first.isGlitter;
     _ensureObjectState(_currentObject.id);
   }
 
@@ -84,6 +87,7 @@ class StudioViewModel extends ChangeNotifier {
   bool _isLoadingSketch = false;
 
   Color _selectedColor = const Color(0xFFFF3B30);
+  bool _isSelectedGlitter = false;
   PaintingTool _activeTool = PaintingTool.bucket;
   BrushSize _brushSize = BrushSize.medium;
   bool _stayInLines = true;
@@ -93,6 +97,7 @@ class StudioViewModel extends ChangeNotifier {
 
   Offset? _lastFillPoint;
   Color? _lastFillColor;
+  bool _lastFillIsGlitter = false;
   int _fillRippleTick = 0;
 
   bool get isSoundMuted => _soundEffects.isMuted;
@@ -116,6 +121,7 @@ class StudioViewModel extends ChangeNotifier {
   ColorPalette get currentPalette => _palettes[_selectedPaletteIndex];
 
   Color get selectedColor => _selectedColor;
+  bool get isSelectedGlitter => _isSelectedGlitter;
   PaintingTool get activeTool => _activeTool;
   BrushSize get brushSize => _brushSize;
   bool get stayInLines => _stayInLines;
@@ -124,6 +130,7 @@ class StudioViewModel extends ChangeNotifier {
   BrushStroke? get activeStroke => _activeStroke;
   Offset? get lastFillPoint => _lastFillPoint;
   Color? get lastFillColor => _lastFillColor;
+  bool get lastFillIsGlitter => _lastFillIsGlitter;
   int get fillRippleTick => _fillRippleTick;
 
   _ObjectCanvasState get _currentObjectState => _ensureObjectState(_currentObject.id);
@@ -139,11 +146,26 @@ class StudioViewModel extends ChangeNotifier {
   Map<String, Color> get regionColors =>
       Map.unmodifiable(_currentObjectState.regionColors);
 
+  Set<String> get glitterRegions =>
+      Set.unmodifiable(_currentObjectState.glitterRegions);
+
   List<BrushStroke> get strokes {
     if (isSketchMode) {
       return List.unmodifiable(_currentSketchState?.strokes ?? const []);
     }
     return List.unmodifiable(_currentObjectState.strokes);
+  }
+
+  /// True whenever any painted region or stroke on the current canvas uses glitter.
+  bool get hasAnyGlitter {
+    if (!isSketchMode && _currentObjectState.glitterRegions.isNotEmpty) {
+      return true;
+    }
+    if (_activeStroke?.isGlitter == true) return true;
+    for (final s in strokes) {
+      if (s.isGlitter) return true;
+    }
+    return false;
   }
 
   bool get canUndo {
@@ -175,6 +197,12 @@ class StudioViewModel extends ChangeNotifier {
     return Map.unmodifiable(s.regionColors);
   }
 
+  Set<String> savedGlitterRegionsFor(String objectId) {
+    final s = _statesByObjectId[objectId];
+    if (s == null) return const {};
+    return Set.unmodifiable(s.glitterRegions);
+  }
+
   List<BrushStroke> savedStrokesFor(String objectId) {
     final s = _statesByObjectId[objectId];
     if (s == null) return const [];
@@ -186,6 +214,7 @@ class StudioViewModel extends ChangeNotifier {
       objectId,
       () => _ObjectCanvasState(
         regionColors: <String, Color>{},
+        glitterRegions: <String>{},
         strokes: <BrushStroke>[],
         undoStack: <CanvasSnapshot>[],
         redoStack: <CanvasSnapshot>[],
@@ -203,7 +232,6 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens a user-uploaded sketch file and prepares its flood-fill & line layers.
   Future<void> openSketch(UserSketch sketch) async {
     _activeSketch = sketch;
     _activeStroke = null;
@@ -262,7 +290,6 @@ class StudioViewModel extends ChangeNotifier {
     }
   }
 
-  /// Loads an in-memory sketch RGBA buffer directly (useful for testing).
   Future<void> openSketchFromRgba({
     required UserSketch sketch,
     required int width,
@@ -288,7 +315,6 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Adjusts sketch outline contrast live (Pencil / Normal / Bold).
   Future<void> setSketchLineStrength(SketchLineStrength strength) async {
     final s = _currentSketchState;
     if (s == null || s.engine.strength == strength) return;
@@ -320,8 +346,9 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void selectColor(Color color) {
+  void selectColor(Color color, {bool isGlitter = false}) {
     _selectedColor = color;
+    _isSelectedGlitter = isGlitter;
     if (_activeTool == PaintingTool.eraser || _activeTool == PaintingTool.pan) {
       _activeTool = PaintingTool.bucket;
     }
@@ -329,7 +356,7 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void applyMixedColor(Color color) {
+  void applyMixedColor(Color color, {bool isGlitter = false}) {
     final mixesIdx = _palettes.indexWhere((p) => p.id == 'mixes');
     if (mixesIdx != -1) {
       final existing = List<Color>.from(_palettes[mixesIdx].colors);
@@ -341,7 +368,7 @@ class StudioViewModel extends ChangeNotifier {
       _palettes[mixesIdx] = _palettes[mixesIdx].copyWith(colors: existing);
       _selectedPaletteIndex = mixesIdx;
     }
-    selectColor(color);
+    selectColor(color, isGlitter: isGlitter);
   }
 
   void selectTool(PaintingTool tool) {
@@ -376,6 +403,7 @@ class StudioViewModel extends ChangeNotifier {
     state.undoStack.add(
       CanvasSnapshot(
         regionColors: Map<String, Color>.from(state.regionColors),
+        glitterRegions: Set<String>.from(state.glitterRegions),
         strokes: List<BrushStroke>.from(state.strokes),
       ),
     );
@@ -398,7 +426,6 @@ class StudioViewModel extends ChangeNotifier {
     s.redoStack.clear();
   }
 
-  /// Handles a tap in normalized 1000x1000 coordinates for Bucket or Eraser.
   void handleCanvasTap(Offset canvasPoint) {
     if (canvasPoint.dx < 0 ||
         canvasPoint.dx > kColoringCanvasSize ||
@@ -419,9 +446,12 @@ class StudioViewModel extends ChangeNotifier {
 
     if (_activeTool == PaintingTool.bucket) {
       final currentColor = state.regionColors[hit.id] ?? hit.defaultColor;
-      if (currentColor.toARGB32() == _selectedColor.toARGB32()) {
+      final alreadyGlitter = state.glitterRegions.contains(hit.id);
+      if (currentColor.toARGB32() == _selectedColor.toARGB32() &&
+          alreadyGlitter == _isSelectedGlitter) {
         _lastFillPoint = canvasPoint;
         _lastFillColor = _selectedColor;
+        _lastFillIsGlitter = _isSelectedGlitter;
         _fillRippleTick++;
         _soundEffects.playFushSound();
         notifyListeners();
@@ -429,17 +459,26 @@ class StudioViewModel extends ChangeNotifier {
       }
       _pushVectorUndoSnapshot();
       state.regionColors[hit.id] = _selectedColor;
+      if (_isSelectedGlitter) {
+        state.glitterRegions.add(hit.id);
+      } else {
+        state.glitterRegions.remove(hit.id);
+      }
       _lastFillPoint = canvasPoint;
       _lastFillColor = _selectedColor;
+      _lastFillIsGlitter = _isSelectedGlitter;
       _fillRippleTick++;
       _soundEffects.playFushSound();
       notifyListeners();
     } else if (_activeTool == PaintingTool.eraser) {
-      if (state.regionColors.containsKey(hit.id)) {
+      if (state.regionColors.containsKey(hit.id) ||
+          state.glitterRegions.contains(hit.id)) {
         _pushVectorUndoSnapshot();
         state.regionColors.remove(hit.id);
+        state.glitterRegions.remove(hit.id);
         _lastFillPoint = canvasPoint;
         _lastFillColor = const Color(0xFFFFFFFF);
+        _lastFillIsGlitter = false;
         _fillRippleTick++;
         notifyListeners();
       }
@@ -453,13 +492,13 @@ class StudioViewModel extends ChangeNotifier {
       return;
     }
 
-    final fillColor = _activeTool == PaintingTool.eraser
-        ? const Color(0xFFFFFFFF)
-        : _selectedColor;
+    final isBucket = _activeTool == PaintingTool.bucket;
+    final fillColor = isBucket ? _selectedColor : const Color(0xFFFFFFFF);
+    final useGlitter = isBucket && _isSelectedGlitter;
 
     final (px, py) = s.engine.canvasToPixel(canvasPoint, kColoringCanvasSize);
     final before = s.engine.captureFillSnapshot();
-    final changed = s.engine.floodFill(px, py, fillColor);
+    final changed = s.engine.floodFill(px, py, fillColor, isGlitter: useGlitter);
     if (!changed) return;
 
     s.undoStack.add(
@@ -481,8 +520,9 @@ class StudioViewModel extends ChangeNotifier {
     );
     _lastFillPoint = canvasPoint;
     _lastFillColor = fillColor;
+    _lastFillIsGlitter = useGlitter;
     _fillRippleTick++;
-    if (_activeTool == PaintingTool.bucket) {
+    if (isBucket) {
       _soundEffects.playFushSound();
     }
     notifyListeners();
@@ -506,6 +546,7 @@ class StudioViewModel extends ChangeNotifier {
           ? _brushSize.canvasStrokeWidth * 1.25
           : _brushSize.canvasStrokeWidth,
       isEraser: isEraser,
+      isGlitter: !isEraser && _isSelectedGlitter,
       clipRegionId: clipId,
     );
     notifyListeners();
@@ -579,6 +620,7 @@ class StudioViewModel extends ChangeNotifier {
     state.redoStack.add(
       CanvasSnapshot(
         regionColors: Map<String, Color>.from(state.regionColors),
+        glitterRegions: Set<String>.from(state.glitterRegions),
         strokes: List<BrushStroke>.from(state.strokes),
       ),
     );
@@ -586,6 +628,9 @@ class StudioViewModel extends ChangeNotifier {
     state.regionColors
       ..clear()
       ..addAll(prev.regionColors);
+    state.glitterRegions
+      ..clear()
+      ..addAll(prev.glitterRegions);
     state.strokes
       ..clear()
       ..addAll(prev.strokes);
@@ -623,12 +668,16 @@ class StudioViewModel extends ChangeNotifier {
     state.undoStack.add(
       CanvasSnapshot(
         regionColors: Map<String, Color>.from(state.regionColors),
+        glitterRegions: Set<String>.from(state.glitterRegions),
         strokes: List<BrushStroke>.from(state.strokes),
       ),
     );
     state.regionColors
       ..clear()
       ..addAll(next.regionColors);
+    state.glitterRegions
+      ..clear()
+      ..addAll(next.glitterRegions);
     state.strokes
       ..clear()
       ..addAll(next.strokes);
@@ -657,6 +706,7 @@ class StudioViewModel extends ChangeNotifier {
     if (state.regionColors.isEmpty && state.strokes.isEmpty) return;
     _pushVectorUndoSnapshot();
     state.regionColors.clear();
+    state.glitterRegions.clear();
     state.strokes.clear();
     _activeStroke = null;
     notifyListeners();

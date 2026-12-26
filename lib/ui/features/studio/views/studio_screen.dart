@@ -37,15 +37,17 @@ class _StudioScreenState extends State<StudioScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => SpinnerColorMixerSheet(
         initialColor: widget.viewModel.selectedColor,
-        onColorPicked: (pickedColor) {
-          widget.viewModel.applyMixedColor(pickedColor);
+        initialGlitter: widget.viewModel.isSelectedGlitter,
+        onColorPicked: (pickedColor, {bool isGlitter = false}) {
+          widget.viewModel.applyMixedColor(pickedColor, isGlitter: isGlitter);
           if (!mounted) return;
           final size = MediaQuery.sizeOf(context);
           showColorSplashOverlay(
             context,
             globalCenter: Offset(size.width * 0.32, size.height - 64),
             color: pickedColor,
-            maxRadius: 68.0,
+            maxRadius: isGlitter ? 74.0 : 68.0,
+            isGlitter: isGlitter,
           );
         },
       ),
@@ -180,8 +182,8 @@ class _StudioScreenState extends State<StudioScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 18,
-                  height: 18,
+                  width: 22,
+                  height: 22,
                   decoration: BoxDecoration(
                     color: widget.viewModel.selectedColor,
                     shape: BoxShape.circle,
@@ -190,6 +192,17 @@ class _StudioScreenState extends State<StudioScreen> {
                       width: 2,
                     ),
                   ),
+                  child: widget.viewModel.isSelectedGlitter
+                      ? Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 13,
+                          color: widget.viewModel.selectedColor
+                                      .computeLuminance() >
+                                  0.62
+                              ? const Color(0xFF232533)
+                              : Colors.white,
+                        )
+                      : null,
                 ),
                 const SizedBox(width: 8),
                 Flexible(

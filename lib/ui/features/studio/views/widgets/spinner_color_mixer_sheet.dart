@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../domain/utils/glitter_painter.dart';
 import '../../../../../domain/utils/paint_color_mixer.dart';
 
 /// Interactive rotating color-wheel spinner and 2-color RYB paint mixer for kids.
@@ -9,10 +10,12 @@ class SpinnerColorMixerSheet extends StatefulWidget {
     super.key,
     required this.initialColor,
     required this.onColorPicked,
+    this.initialGlitter = false,
   });
 
   final Color initialColor;
-  final ValueChanged<Color> onColorPicked;
+  final bool initialGlitter;
+  final void Function(Color color, {bool isGlitter}) onColorPicked;
 
   @override
   State<SpinnerColorMixerSheet> createState() => _SpinnerColorMixerSheetState();
@@ -24,6 +27,7 @@ class _SpinnerColorMixerSheetState extends State<SpinnerColorMixerSheet>
 
   double _wheelAngle = 0.0;
   double _shade = 0.0; // -1 (dark) .. 0 (vivid) .. +1 (light)
+  bool _addGlitter = false;
 
   // Two-cup paint mixing bowl state (starts with classic Yellow + Blue -> Green!)
   bool _mixBowlActive = false;
@@ -43,7 +47,7 @@ class _SpinnerColorMixerSheetState extends State<SpinnerColorMixerSheet>
   @override
   void initState() {
     super.initState();
-    // Roughly align initial angle to the user's current hue
+    _addGlitter = widget.initialGlitter;
     final hsl = HSLColor.fromColor(widget.initialColor);
     _wheelAngle = -(hsl.hue * math.pi / 180.0);
     _spinController = AnimationController(
@@ -548,9 +552,9 @@ class _SpinnerColorMixerSheetState extends State<SpinnerColorMixerSheet>
                 ),
               ),
 
-              // Always-visible pinned footer with live color preview + Use button
+              // Always-visible pinned footer with live color preview + Glitter toggle + Use button
               Container(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
                 decoration: const BoxDecoration(
                   color: Colors.white,
                   border: Border(
@@ -560,8 +564,8 @@ class _SpinnerColorMixerSheetState extends State<SpinnerColorMixerSheet>
                 child: Row(
                   children: [
                     Container(
-                      width: 52,
-                      height: 52,
+                      width: 50,
+                      height: 50,
                       decoration: BoxDecoration(
                         color: resultColor,
                         borderRadius: BorderRadius.circular(16),
@@ -570,26 +574,77 @@ class _SpinnerColorMixerSheetState extends State<SpinnerColorMixerSheet>
                           width: 2.5,
                         ),
                       ),
+                      child: _addGlitter
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(13),
+                              child: CustomPaint(
+                                painter: GlitterSwatchOverlayPainter(
+                                  baseColor: resultColor,
+                                ),
+                              ),
+                            )
+                          : null,
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            colorName,
+                            _addGlitter ? 'Glitter $colorName' : colorName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 17,
+                              fontSize: 16,
                               fontWeight: FontWeight.w900,
                               color: Color(0xFF232533),
                             ),
                           ),
-                          const Text(
-                            'Drag the wheel or tap SPIN!',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF6B6E82),
+                          const SizedBox(height: 4),
+                          GestureDetector(
+                            key: const Key('mixer_glitter_toggle'),
+                            onTap: () => setState(() => _addGlitter = !_addGlitter),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _addGlitter
+                                    ? const Color(0xFFFAE8FF)
+                                    : const Color(0xFFF4F1EA),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: _addGlitter
+                                      ? const Color(0xFFD946EF)
+                                      : const Color(0xFFDCD6C8),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 14,
+                                    color: _addGlitter
+                                        ? const Color(0xFFD946EF)
+                                        : const Color(0xFF6B6E82),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _addGlitter ? 'Glitter ON' : 'Add Glitter',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: _addGlitter
+                                          ? const Color(0xFFA21CAF)
+                                          : const Color(0xFF56596D),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],
@@ -608,15 +663,19 @@ class _SpinnerColorMixerSheetState extends State<SpinnerColorMixerSheet>
                           width: 2,
                         ),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
+                          horizontal: 16,
                           vertical: 14,
                         ),
                       ),
                       onPressed: () {
-                        widget.onColorPicked(resultColor);
+                        widget.onColorPicked(resultColor, isGlitter: _addGlitter);
                         Navigator.of(context).pop();
                       },
-                      icon: const Icon(Icons.check_circle_rounded),
+                      icon: Icon(
+                        _addGlitter
+                            ? Icons.auto_awesome_rounded
+                            : Icons.check_circle_rounded,
+                      ),
                       label: const Text('Use'),
                     ),
                   ],
